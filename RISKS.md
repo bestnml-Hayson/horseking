@@ -11,7 +11,7 @@
 | R5 | **真賽前樣本不足**：只有 9 場 < 50 場門檻；完整快照實測 0/50 | 高 | 開放 | 無法驗證時間加權融合、α 時間加權、drift 特徵 | 每 tick forward 收集；每日 log `complete_pre_race_races = X/50`；每日完整度報表＋每週／每月審計（`docs/MONITORING.md`） | X = 50 且合格場次覆蓋 HV/ST |
 | R6 | **draw_v2 誤讀**：draw v2 本來已是 live 預設，shadow 只作身份檢查 | 低 | 已標註 | 可能被誤當成新改善 | 報告、flag registry 均明示「不算新改善」 | —（長期保留標註） |
 | R7 | **avail_aware 未驗證**：隔離後 +0.0028、CI 含 0、3/5 fold | 中 | 已否決 | 若誤開會令 NLL 變差 | 維持 flag off，只留 shadow 證據；不再開 combined／stack 變體 | 未來真實缺賠率樣本重測並達標 |
-| R8 | **CI 未經實跑**：新增 `.github/workflows/ci.yml` 只在 push 後才首次執行 | 低 | 開放 | 首次 push 可能因環境差異失敗 | 本地已跑同一組 pytest／tsx／validate；CI 失敗不影響 runtime | 首次 push 後 CI 綠燈 |
+| R8 | **CI 未經實跑**：新增 `.github/workflows/ci.yml` 只在 push 後才首次執行 | 低 | 已關閉 | 首次 push 可能因環境差異失敗 | 本地已跑同一組 pytest／tsx／validate；CI 失敗不影響 runtime | 2026-11-28 首次 push 後 CI run `46110499138` 全綠（36s）：config 一致性、leakage、odds writer idempotency、PREREGISTERED_AB.md 檢查全過；tag `v5.86-honest-baseline-l2` 已推；Vercel Production `23b74cb` success |
 | R9 | **前端 profile 切換風險**：`NEXT_PUBLIC_MODEL_PROFILE` 可改前端行為 | 低 | 監控 | 若誤設 exp profile 會出 shadow 邏輯 | 預設 `current_v586`；exp profile 只存在於 config，未部署 | 保持預設直至 honest A/B 達標 |
 | R10 | **歷史賽果欄位不齊**：`finish_time` 2026-10/11 為 0%，`margin` 2025-09～2026-03 為 0%；班次命名新舊並存 | 中 | 開放 | 任何 speed figure／馬位特徵只能覆蓋部分歷史，跨期比較會偏 | parser 已修（三個 importer 共用）；報表逐月標低覆蓋原因；未重抓前只用 2026-04 後且兩欄齊的場次做 speed 研究 | 重抓 2025-09～2026-11 缺欄場次並把覆蓋率寫入 `pipeline_status.results_quality_report` |
 | R13 | **best_time 覆蓋偏窄**：honest 樣本 1,057 場只有 137 場（13.0%）全場 ≥4 匹有 best_time，全部集中在 2026-10/11；舊場次多為空 | 低 | 監控 | 任何速度研究只能代表近兩個月，不能外推；真締速指數條件未齊 | speed shadow 只描述、不入權重；報表標明覆蓋期間；真指數等 finish_time/margin 補齊 | finish_time／margin 全期覆蓋 ≥95% 後另開 speed figure 研究 |
@@ -20,7 +20,19 @@
 
 ## 收集進度（2026-11-28 實測）
 
-- 完整快照：**0/50**；partial 0；總追蹤 0；store `pipeline_status`；fallback JSON 2 bytes（空白）。
+- 完整快照：**0/50**；視窗 2026-11-22→11-28 追蹤 4 場，partial 4
+  （缺 60m/15m/close）；store `pipeline_status`；fallback raw 11.0 KB／gzip 0.8 KB
+  （<0.5 MB，按月重檢）。
+- partial 判定（2026-11-28 ST-20261129）：R1–R4 賠率 coverage=1.0、R5–R11 coverage=0.0
+  → 屬「賠率未開」而非 scraper 壞；4 場 partial 全部同一原因，已記錄。
+- 每週實跑（2026-11-28）：`odds_snapshot_report.py --weekly` → 窗口內 4 場、完整 0、
+  缺 60m/15m/close 各 4/4；offset 平均 79,909s／最大 81,943s，因只抓到 >22h 的 open
+  bucket，屬時鐘／開價時序，非長期缺 bucket；建議先修 tick 開價後段，未放寬定義。
+- 每月實跑（2026-11-28）：`monthly_data_audit.py` → fallback 11.0 KB、shadow 11 場
+  （gate sparse 7／covered 4、全部 coverage=0）、3 個月 escalation 時鐘 0 個月。
+  報表：`reports/odds_snapshot_weekly_2026-11-28.md`、`reports/monthly_data_audit_2026-11.md`。
+- 部署實測（2026-11-28）：CI run `46110499138` 全綠；tag `v5.86-honest-baseline-l2`
+  對應 `23b74cb`；Vercel Production 部署 `23b74cb` success；部署 flag 全 off。
 - 每日 log：tick＋每日 05:00 HKT cleanup 輸出 `complete_pre_race_races = X/50`，
   寫入 `pipeline_status.id='odds_snapshot_progress'`。
 - 每日完整度報表：cleanup 自動產生，摘要寫 `pipeline_status.id='odds_snapshot_report'`；
@@ -28,8 +40,8 @@
   odds_nonnull_rate, available_at_complete_rate, bucket_offset_sec, missing_reason`。
 - 每週週報：`python scripts/odds_snapshot_report.py --weekly`；每月審計：
   `python scripts/monthly_data_audit.py`；格式見 `docs/MONITORING.md`。
-- Shadow 實測：11 場（2026-11-29 ST，全部 coverage=0 賠率未開）→ gate sparse；
-  draw_v2 identity 最大差異 0.00000；avail_aware 平均 |Δp_final| 0.00101。
+- Shadow 實測：11 場（2026-11-29 ST，全部 coverage=0 賠率未開）→ gate sparse 7／covered 4；
+  draw_v2 identity 最大差異 0.00000；avail_aware 平均 |Δp_final| 0.00060。
   未有近開跑缺賠率樣本，不可評分。
 - 觸發：`complete_pre_race_races = 50` 後才按 `docs/PREREGISTERED_AB.md` 逐項 A/B；
   未達前時間加權融合、α 時間加權、drift 一律不准開。
@@ -66,4 +78,6 @@
   blend 0.15 達標但 flag 維持 off，只准 blend 入 jockeyTrainer，不得另立第 10 因子。
 - 2026-11-28：線 2-D 速度排名 shadow（best_time vs P_model，只描述）；
   best_time 只覆蓋 2026-10/11 共 137 場，真締速指數維持未開。
+- 2026-11-28：等待期監控首跑（每週快照＋每月審計）；R8 關閉（CI 46110499138 綠、
+  tag 已推、Vercel Production success）；complete 0/50、partial 4 全屬「賠率未開」。
 - 相關文件：`reports/phase1_freeze_2026-11-28.md`、`FLAGS.md`、`reports/honest_vs_current_v586.md`。
