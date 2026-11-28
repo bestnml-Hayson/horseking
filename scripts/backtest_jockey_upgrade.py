@@ -12,7 +12,8 @@ before any flag can be discussed:
      variant is implemented as a blend *into* jockeyTrainer (a merge, not a
      second correlated factor); |r| > 0.65 is reported as mandatory-merge.
   3. Honest value - walk-forward 5-fold, fold-train-only weights, paired NLL
-     delta with day-bootstrap CI and per-fold improvement count.
+     delta with day-bootstrap CI and per-fold improvement count, plus a
+     discovery/confirmation time-split holdout (R12) with a Bonferroni band.
 
 Read-only against Supabase; output reports/jockey_upgrade_<date>.md + .json and
 pipeline_status.jockey_upgrade_report. The feature stays shadow-only; nothing
@@ -21,6 +22,7 @@ here changes the live P_model or any default.
 import argparse
 import json
 import os
+import random
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime
@@ -43,6 +45,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, 'reports', '.honest_samples_20250907.json')
 STATUS_ID = 'jockey_upgrade_report'
 BLENDS = (0.15, 0.30)
+# Time-split holdout: fit/choose on discovery, then confirm on later races.
+SPLITS = {
+    'discovery': ('2026-05-01', '2026-08-31'),
+    'confirmation': ('2026-09-01', '2026-11-30'),
+}
+SPLIT_MIN_RACES = 30
 
 
 def load_runner_history(supabase):
@@ -163,6 +171,79 @@ def blend_factors(sample, blend):
     return factors
 
 
+def _paired_delta_ci(rows_a, rows_b, q_lo=2.5, q_hi=97.5):
+    """Same day-bootstrap as H.paired_delta but with a configurable quantile band."""
+    index = {r['race_id']: r for r in rows_b}
+    pairs = [(r['date'], r['nll'] - index[r['race_id']]['nll'])
+             for r in rows_a if r['race_id'] in index]
+    if not pairs:
+        return None, None
+    days = defaultdict(list)
+    for day, delta in pairs:
+        days[day].append(delta)
+    rng = random.Random(H.BOOT_SEED)
+    keys = list(days)
+    draws = []
+    for _ in range(H.BOOT_REPS):
+        chosen = [days[keys[rng.randrange(len(keys))]] for _ in range(len(keys))]
+        draws.append(mean(d for day in chosen for d in day))
+    return round(mean(d for _, d in pairs), 5), [round(H.percentile(draws, q_lo), 5),
+                                                 round(H.percentile(draws, q_hi), 5)]
+
+
+def _fold_improvements(blocks, sample_by_id, base_probs, var_probs, start, end,
+                       min_races=5):
+    improved = total = 0
+    for _, test in blocks:
+        ids = [s['race_id'] for s in test
+               if s['race_id'] in base_probs and s['race_id'] in var_probs
+               and start <= s['date'] <= end]
+        if len(ids) < min_races:
+            continue
+        base_nll = mean(B.winner_nll(base_probs[i], sample_by_id[i]['winner_idx'])
+                        for i in ids)
+        var_nll = mean(B.winner_nll(var_probs[i], sample_by_id[i]['winner_idx'])
+                       for i in ids)
+        total += 1
+        improved += 1 if var_nll < base_nll else 0
+    return {'improved': improved, 'folds': total}
+
+
+def _split_passed(delta, ci, folds):
+    if delta is None or not ci or ci[1] is None or ci[1] >= 0:
+        return False
+    if not folds.get('folds'):
+        return False
+    need = 4 if folds['folds'] >= 5 else folds['folds']
+    return delta < 0 and folds.get('improved', 0) >= need
+
+
+def split_metrics(base_rows, var_rows, blocks, sample_by_id, base_probs, var_probs):
+    """Discovery / confirmation holdout metrics, 95% plus Bonferroni 97.5% CI."""
+    paired_ids = {r['race_id'] for r in var_rows}
+    out = {}
+    for name, (start, end) in SPLITS.items():
+        var_slice = [r for r in var_rows if start <= r['date'] <= end]
+        base_slice = [r for r in base_rows if r['race_id'] in paired_ids
+                      and start <= r['date'] <= end]
+        delta, ci = H.paired_delta(var_slice, base_slice)
+        bonf_delta, bonf_ci = _paired_delta_ci(var_slice, base_slice, 1.25, 98.75)
+        folds = _fold_improvements(blocks, sample_by_id, base_probs, var_probs, start, end)
+        out[name] = {
+            'start': start, 'end': end,
+            'races': len(var_slice),
+            'sufficient': len(var_slice) >= SPLIT_MIN_RACES,
+            'baseline': H.summarize(base_slice),
+            'variant': H.summarize(var_slice),
+            'delta_nll': delta, 'delta_ci': ci,
+            'delta_nll_bonferroni': bonf_delta, 'delta_ci_bonferroni': bonf_ci,
+            'folds': folds,
+            'passed': _split_passed(delta, ci, folds),
+            'passed_bonferroni': _split_passed(bonf_delta, bonf_ci, folds),
+        }
+    return out
+
+
 def evaluate(samples, blocks):
     base_tables = {'HV': M.raw_weights_for('HV'), 'ST': M.raw_weights_for('ST')}
     fold_map, diagnostics = H.fit_blocks(samples, blocks, base_tables)
@@ -208,6 +289,8 @@ def evaluate(samples, blocks):
             'variant': H.summarize(var_rows),
             'delta_nll': delta, 'delta_ci': ci,
             'folds': folds,
+            'splits': split_metrics(base_rows, var_rows, blocks, sample_by_id,
+                                    base_probs, var_probs),
             'near_full': {
                 'races': len(full_race_ok),
                 'baseline': H.summarize(sub_base_rows),
@@ -338,15 +421,73 @@ def build_report(payload):
     for venue, d in best['strata_venue'].items():
         add(f"| {venue} | {d['races']} | {fmt(d['nll'], 5)} | {pct(d['top1'])} | {pct(d['top3'])} |")
     add('')
+    add('### 時間外樣本驗證（R12）')
+    add('')
+    add(f"- 劃分：discovery {SPLITS['discovery'][0]} → {SPLITS['discovery'][1]}（選型）；"
+        f"confirmation {SPLITS['confirmation'][0]} → {SPLITS['confirmation'][1]}"
+        '（只驗證，不參與選型）。')
+    add(f'- 已試變體：{len(ev["variants"])} 個 blend（'
+        + '、'.join(str(d['blend']) for d in ev['variants'].values())
+        + f'）；家族 k={len(ev["variants"])}，Bonferroni 校正後以 '
+        f'{100 - 5.0 / max(1, len(ev["variants"])):.2f}% CI 為門檻。')
+    add('- 每場預測仍用該折 train-only 權重；fold 3 橫跨兩個窗口，但其訓練資料'
+        '全部早於測試場，無洩漏。')
+    add('')
+    add('| blend | 期間 | 場數 | 基線 NLL | 變體 NLL | ΔNLL | 95% CI | Bonferroni CI | 改善折 | 達標95% | 達標Bonf |')
+    add('|---|---|---|---|---|---|---|---|---|---|---|')
+    for d in sorted(ev['variants'].values(), key=lambda v: v['blend']):
+        for name in SPLITS:
+            sp = d['splits'][name]
+            ci, bci = sp['delta_ci'], sp['delta_ci_bonferroni']
+            label = 'discovery' if name == 'discovery' else 'confirmation'
+            if not sp['sufficient']:
+                add(f"| {d['blend']} | {label} | {sp['races']} | "
+                    f"{fmt(sp['baseline']['nll'], 5)} | {fmt(sp['variant']['nll'], 5)} | "
+                    f"{fmt(sp['delta_nll'], 5)} | "
+                    f"{fmt(ci[0], 5) if ci else '-'} ~ {fmt(ci[1], 5) if ci else '-'} | "
+                    f"{fmt(bci[0], 5) if bci else '-'} ~ {fmt(bci[1], 5) if bci else '-'} | "
+                    f"{sp['folds'].get('improved', '-')}/{sp['folds'].get('folds', '-')} | "
+                    '樣本不足（不結論） | 樣本不足（不結論） |')
+                continue
+            add(f"| {d['blend']} | {label} | {sp['races']} | "
+                f"{fmt(sp['baseline']['nll'], 5)} | {fmt(sp['variant']['nll'], 5)} | "
+                f"{fmt(sp['delta_nll'], 5)} | "
+                f"{fmt(ci[0], 5) if ci else '-'} ~ {fmt(ci[1], 5) if ci else '-'} | "
+                f"{fmt(bci[0], 5) if bci else '-'} ~ {fmt(bci[1], 5) if bci else '-'} | "
+                f"{sp['folds'].get('improved', '-')}/{sp['folds'].get('folds', '-')} | "
+                f"{'是' if sp['passed'] else '否'} | "
+                f"{'是' if sp['passed_bonferroni'] else '否'} |")
+    add('')
     meet = [n for n, d in ev['variants'].items() if passed(d)]
     add('## 結論')
     add('')
     if meet:
-        add(f"- blend {', '.join(meet)} 達到 ΔNLL<0、CI 全負、≥4/5 折改善；"
-            '仍只保留 flag（default off），需另開獨立 A/B 才可談上線。')
+        add(f"- blend {', '.join(meet)} 全期合併口徑達到 ΔNLL<0、CI 全負、≥4/5 折改善；"
+            '時間外樣本結果見上節。無論如何仍只保留 flag（default off），'
+            '需另開獨立 A/B 才可談上線。')
     else:
         add('- 未有任何 blend 達到採納門檻（ΔNLL<0、95% CI 全負、≥4/5 折改善）；'
             '維持 shadow-only，flag 預設 off。')
+    disc = [(d['blend'], d['splits']['discovery']) for d in ev['variants'].values()
+            if d['splits']['discovery']['sufficient']
+            and d['splits']['discovery']['delta_nll'] is not None]
+    if disc:
+        sel_blend, sel = min(disc, key=lambda item: item[1]['delta_nll'])
+        conf = ev['variants'][str(sel_blend)]['splits']['confirmation']
+        cci = conf['delta_ci'] or [None, None]
+        add(f"- R12 選型只看 discovery：{sel['races']} 場中 ΔNLL 最低為 blend {sel_blend}"
+            f"（ΔNLL {fmt(sel['delta_nll'], 5)}，95% CI "
+            f"{fmt(sel['delta_ci'][0], 5) if sel['delta_ci'] else '-'} ~ "
+            f"{fmt(sel['delta_ci'][1], 5) if sel['delta_ci'] else '-'}）。"
+            f"confirmation {conf['races']} 場：ΔNLL {fmt(conf['delta_nll'], 5)}、95% CI "
+            f"{fmt(cci[0], 5)} ~ {fmt(cci[1], 5)}、Bonferroni 達標 "
+            f"{'是' if conf['passed_bonferroni'] else '否'}。")
+        if conf['sufficient'] and conf['passed_bonferroni']:
+            add('- confirmation 在 Bonferroni 門檻下仍達標，信心可提升一級；'
+                '但獨立 A/B 仍須等 ≥50 場真實 pre-race 賠率，之後才可談上線。')
+        else:
+            add('- confirmation 未達標（或樣本不足）→ 維持 shadow-only，flag 保持 off，'
+                '不提升信心；不因 discovery 表現好而改任何預設。')
     add(f"- 覆蓋率 {pct(cov['coverage'])}；接近全覆蓋的場次 "
         f"{ev['near_full_coverage_races']}，未達每個分桶 ≥30 場前不報分桶結論。")
     add('- 首月（2025-09）覆蓋僅 17%，因 archive 由該月開始、無 3 場往績；'
@@ -403,6 +544,11 @@ def main():
     for name, d in evaluation['variants'].items():
         print(f"  blend {d['blend']}: dNLL={d['delta_nll']} CI={d['delta_ci']} "
               f"folds={d['folds']}")
+        for split_name, sp in d['splits'].items():
+            print(f"    {split_name}: races={sp['races']} dNLL={sp['delta_nll']} "
+                  f"CI={sp['delta_ci']} bonf={sp['delta_ci_bonferroni']} "
+                  f"folds={sp['folds']} passed={sp['passed']} "
+                  f"passed_bonf={sp['passed_bonferroni']}")
 
     payload = {
         'generated_at': datetime.now(HKT).isoformat(),
@@ -435,7 +581,17 @@ def main():
                 'coverage': coverage['coverage'],
                 'correlation': correlation,
                 'variants': {k: {'delta_nll': v['delta_nll'], 'delta_ci': v['delta_ci'],
-                                 'folds': v['folds']}
+                                 'folds': v['folds'],
+                                 'splits': {s: {'races': sp['races'],
+                                                'delta_nll': sp['delta_nll'],
+                                                'delta_ci': sp['delta_ci'],
+                                                'delta_ci_bonferroni':
+                                                    sp['delta_ci_bonferroni'],
+                                                'folds': sp['folds'],
+                                                'passed': sp['passed'],
+                                                'passed_bonferroni':
+                                                    sp['passed_bonferroni']}
+                                            for s, sp in v['splits'].items()}}
                              for k, v in evaluation['variants'].items()},
                 'flags': {'jockey_upgrade': False},
             },

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-28T12:52:02.341387+08:00",
+  "generated_at": "2026-11-28T13:10:34.345730+08:00",
   "jockey_completeness": {
     "runners": 13511,
     "jockey_nonempty": 1.0,
@@ -154,6 +154,100 @@
           "improved": 4,
           "folds": 5
         },
+        "splits": {
+          "discovery": {
+            "start": "2026-05-01",
+            "end": "2026-08-31",
+            "races": 201,
+            "sufficient": true,
+            "baseline": {
+              "races": 201,
+              "nll": 2.25354,
+              "brier": 0.07027,
+              "top1": 0.2289,
+              "top1q": 0.3731,
+              "top3": 0.5075,
+              "place": 0.5224,
+              "roi_ev": -17.5,
+              "roi_top1": -20.8,
+              "bets": 1257
+            },
+            "variant": {
+              "races": 201,
+              "nll": 2.24913,
+              "brier": 0.07017,
+              "top1": 0.2488,
+              "top1q": 0.3831,
+              "top3": 0.5025,
+              "place": 0.5224,
+              "roi_ev": -16.6,
+              "roi_top1": -10.6,
+              "bets": 1259
+            },
+            "delta_nll": -0.00441,
+            "delta_ci": [
+              -0.01011,
+              0.00056
+            ],
+            "delta_nll_bonferroni": -0.00441,
+            "delta_ci_bonferroni": [
+              -0.01098,
+              0.00126
+            ],
+            "folds": {
+              "improved": 3,
+              "folds": 3
+            },
+            "passed": false,
+            "passed_bonferroni": false
+          },
+          "confirmation": {
+            "start": "2026-09-01",
+            "end": "2026-11-30",
+            "races": 222,
+            "sufficient": true,
+            "baseline": {
+              "races": 222,
+              "nll": 2.33634,
+              "brier": 0.07211,
+              "top1": 0.1937,
+              "top1q": 0.3333,
+              "top3": 0.4685,
+              "place": 0.464,
+              "roi_ev": -16.4,
+              "roi_top1": -20.3,
+              "bets": 1358
+            },
+            "variant": {
+              "races": 222,
+              "nll": 2.33316,
+              "brier": 0.07199,
+              "top1": 0.2027,
+              "top1q": 0.3243,
+              "top3": 0.4685,
+              "place": 0.4414,
+              "roi_ev": -17.2,
+              "roi_top1": -20.1,
+              "bets": 1367
+            },
+            "delta_nll": -0.00318,
+            "delta_ci": [
+              -0.00824,
+              0.00151
+            ],
+            "delta_nll_bonferroni": -0.00318,
+            "delta_ci_bonferroni": [
+              -0.00901,
+              0.00243
+            ],
+            "folds": {
+              "improved": 1,
+              "folds": 3
+            },
+            "passed": false,
+            "passed_bonferroni": false
+          }
+        },
         "near_full": {
           "races": 394,
           "baseline": {
@@ -235,6 +329,100 @@
         "folds": {
           "improved": 4,
           "folds": 5
+        },
+        "splits": {
+          "discovery": {
+            "start": "2026-05-01",
+            "end": "2026-08-31",
+            "races": 201,
+            "sufficient": true,
+            "baseline": {
+              "races": 201,
+              "nll": 2.25354,
+              "brier": 0.07027,
+              "top1": 0.2289,
+              "top1q": 0.3731,
+              "top3": 0.5075,
+              "place": 0.5224,
+              "roi_ev": -17.5,
+              "roi_top1": -20.8,
+              "bets": 1257
+            },
+            "variant": {
+              "races": 201,
+              "nll": 2.24592,
+              "brier": 0.0701,
+              "top1": 0.2438,
+              "top1q": 0.3781,
+              "top3": 0.5075,
+              "place": 0.5174,
+              "roi_ev": -17.3,
+              "roi_top1": -17.1,
+              "bets": 1271
+            },
+            "delta_nll": -0.00763,
+            "delta_ci": [
+              -0.01894,
+              0.0023
+            ],
+            "delta_nll_bonferroni": -0.00763,
+            "delta_ci_bonferroni": [
+              -0.0206,
+              0.00368
+            ],
+            "folds": {
+              "improved": 3,
+              "folds": 3
+            },
+            "passed": false,
+            "passed_bonferroni": false
+          },
+          "confirmation": {
+            "start": "2026-09-01",
+            "end": "2026-11-30",
+            "races": 222,
+            "sufficient": true,
+            "baseline": {
+              "races": 222,
+              "nll": 2.33634,
+              "brier": 0.07211,
+              "top1": 0.1937,
+              "top1q": 0.3333,
+              "top3": 0.4685,
+              "place": 0.464,
+              "roi_ev": -16.4,
+              "roi_top1": -20.3,
+              "bets": 1358
+            },
+            "variant": {
+              "races": 222,
+              "nll": 2.33179,
+              "brier": 0.0719,
+              "top1": 0.1982,
+              "top1q": 0.3198,
+              "top3": 0.455,
+              "place": 0.4369,
+              "roi_ev": -13.1,
+              "roi_top1": -22.2,
+              "bets": 1369
+            },
+            "delta_nll": -0.00455,
+            "delta_ci": [
+              -0.01452,
+              0.00499
+            ],
+            "delta_nll_bonferroni": -0.00455,
+            "delta_ci_bonferroni": [
+              -0.0162,
+              0.00663
+            ],
+            "folds": {
+              "improved": 1,
+              "folds": 3
+            },
+            "passed": false,
+            "passed_bonferroni": false
+          }
         },
         "near_full": {
           "races": 394,

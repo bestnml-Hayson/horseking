@@ -40,10 +40,12 @@
 
 | 變體 | 對比基線 | 結果（423 場 OOS） | 狀態 |
 |---|---|---|---|
-| `jockey_upgrade` blend 0.15 | honest_v586 | ΔNLL −0.00376（CI −0.00721~−0.00034、4/5 折） | 達標但 keep off；只 blend 入 jockeyTrainer |
-| `jockey_upgrade` blend 0.30 | honest_v586 | ΔNLL −0.00601（CI −0.01284~+0.00073） | 不達標 |
+| `jockey_upgrade` blend 0.15 | honest_v586 | ΔNLL −0.00376（CI −0.00721~−0.00034、4/5 折） | 全期達標但 keep off；R12 時間外**未通過**（confirmation ΔNLL −0.00318、CI 含 0、1/3 折） |
+| `jockey_upgrade` blend 0.30 | honest_v586 | ΔNLL −0.00601（CI −0.01284~+0.00073） | 不達標；R12 confirmation 亦不達標 |
 | `avail_aware` 隔離 | honest_v586 | +0.00283（CI 含 0、3/5） | 不採納 |
 | `speed_engine` 排名 shadow | —（無 NLL 變體） | 137 場：rho 0.21、速度 Top1 7.3% vs P_model 16.1% | 只描述；display_only 不變 |
 
-- jockey_upgrade 明細：`reports/jockey_upgrade_2026-11-28.md`；因覆蓋率 87.8% 且屬多重測試，
-  需在 ≥50 場真實 pre-race 賠率樣本上獨立 A/B 後才可談上線。
+- jockey_upgrade 明細：`reports/jockey_upgrade_2026-11-28.md`；R12 時間外樣本
+  （discovery 201 場／confirmation 222 場、Bonferroni k=2 → 97.5% CI）兩個窗口、
+  兩個 blend 全部 CI 含 0，confirmation 只 1/3 折改善 → 維持 shadow-only，
+  信心不提升；需在 ≥50 場真實 pre-race 賠率樣本上獨立 A/B 後才可談上線。
