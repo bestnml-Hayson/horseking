@@ -13,18 +13,32 @@
   在開跑前的行；SP 只可作上限參考，不得當作 pre-race 快照。
 - 主指標：**ΔNLL**（variant − honest_v586，越低越好）。採納門檻全部滿足：
   1. `ΔNLL < 0`；
-  2. bootstrap 95% CI **全負**（upper < 0），cluster bootstrap 1000 次、seed 42；
+  2. bootstrap 95% CI **全負**（upper < 0）；百分位 bootstrap 1000 次、seed 42，
+     重抽單位＝場次（先將每場 per-runner ΔNLL 聚合成場均值，再重抽場次，
+     避免同場馬匹相關性低估 CI）；
   3. ≥4/5 walk-forward fold 改善；
   4. 樣本門檻：整體 ≥50 場；任何分桶結論需該桶 ≥30 場**或** ≥300 runners。
 - 分開報告、不作採納依據：Top1、Top1 入 Q、Top3、EV ROI（真實賽前價）、Top1 ROI。
   不得單靠 Top1／Top3／ROI 採納；若 Top1 或 Top3 絕對值轉差 >2pp，需先書面解釋，否則暫緩。
-- 分桶：HV/ST、短途（≤1200m）/長途（>1200m）、班次。**50 場只夠整體結論**；
-  分桶樣本不足時只報整體，明確寫「不結論」，不得用整體結果代替分桶結論。
+- 分桶：HV/ST、短途（≤1200m）/長途（>1200m）、班次。**50 場只答整體**；
+  分桶樣本不足一律寫「不結論」，不得用整體結果代替分桶結論。
 - 評估節點：首次在 50 場完整快照；若 CI 未定論，下一次在 75 場、再下一次 100 場。
   不得在中途偷看後改指標、改門檻、改分桶或提前上線。
 - 失敗處理：一律維持 flag off／shadow，不改 live 預設；可保留 shadow 繼續累積。
 - 每項獨立 commit、獨立報告、可回滾；成功採納才更新 `FLAGS.md`、`RISKS.md`、
   `reports/honest_vs_current_v586.md`。
+
+## 0b. 執行載體與採納動作
+
+| # | 假設 | 執行載體 | 現時預設 | 達標後改動（獨立 commit） |
+|---|---|---|---|---|
+| 1 | α 時間加權 | `exp_alpha_0`／`exp_alpha_035`／`exp_alpha_banded` profile（尚不存在；評估前先以獨立 commit 加入，預設 profile 不切換） | α=0.2、γ=1.0、T=8 | 只改 `current_v586.fusion.model_weight`；γ、T 不動 |
+| 2 | timing 融合 | `experiments.timing_fusion`（已存在） | enabled=false | enabled=true；其餘 fusion 參數不變 |
+| 3 | odds_drift | 尚無 flag（現階段只收集走勢）。評估前加 `exp_odds_drift` profile 與 `experiments.odds_drift` | 不存在 | drift 係數寫入預設 profile、flag 開啟 |
+| 4 | availability_gate | `experiments.availability_gate`（已存在） | enabled=false | enabled=true |
+
+- 全部改動先改 config，同一 commit 更新 `FLAGS.md`、`RISKS.md`；回滾＝revert 該 commit。
+- 一次只開一個 flag；未達標項目不得部分上線（例如 α 達標但 drift 未達標，只可改 α）。
 
 ## 1. α 時間加權（優先次序 1）
 
@@ -38,6 +52,7 @@
 | 主要指標 | ΔNLL（整體） |
 | 次要（分開報告） | Top1、Top1 入 Q、Top3、EV ROI、Top1 ROI |
 | 門檻 | ΔNLL < 0、95% CI 全負、≥4/5 fold、整體 ≥50 場 |
+| 多重比較 | A0／A1／A2 各自對同一基線；同一評估節點最多採納一個 variant；多於一個達標時取 ΔNLL 最小者，並須在下一個節點（75 場）再次達標才改預設 |
 | 預期樣本 | 50 場完整快照（整體）；分桶只在 ≥30 場或 ≥300 runners 時報 |
 | 失敗處理 | 維持 α=0.2；variant 留 shadow／文檔，不改預設 |
 | 注意 | 只在真實 pre-race 賠率上評估；SP 樣本不納入 |
@@ -96,7 +111,7 @@
 2. 按本文件次序逐項做，**一次只開一個 flag**。
 3. 每項：獨立 commit、獨立報告、可回滾；報告寫明整體結果與（合格時）分桶結果。
 4. 達標才考慮預設；未達標一律留 shadow，不改 live 預設。
-5. 50 場只答整體有冇增量；分桶樣本不足時明確寫「不結論」。
+5. **50 場只答整體**有冇增量；分桶樣本不足一律寫「不結論」，不得以整體結果代替分桶。
 
 ## 6. 硬約束（違反即停）
 
@@ -112,7 +127,8 @@
 
 ## 7. 判定邏輯驗證
 
-- 共用統計框架：`scripts/stat_eval.py`（bootstrap CI、fold 判定、分桶樣本檢查、variant 評估）。
-- 單元測試：`tests/test_stat_eval.py` 驗證判定邏輯（CI 全負、≥4/5 fold、分桶門檻），
+- 共用統計框架：`scripts/stat_eval.py`（bootstrap CI、fold 判定、分桶樣本檢查、variant 評估）；
+  bootstrap 以場次為重抽單位（callers 先將 per-runner ΔNLL 聚合成場均值）。
+- 單元測試：`tests/test_stat_eval.py` 驗證判定邏輯（CI 全負、≥4/5 fold、分桶門檻、邊界樣本），
   以合成數據測試，**不載入任何真實賽事數據、不產生真實結論**。
 - 本文件存在性由 CI 檢查（`.github/workflows/ci.yml`）及 `tests/test_preregistered_ab.py` 驗證。

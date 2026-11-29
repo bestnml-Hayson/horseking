@@ -31,8 +31,10 @@ def test_thresholds_and_sample_rules_are_frozen():
             '≥4/5',
             '≥30 場',
             '≥300 runners',
-            '50 場只夠整體結論',
+            '50 場只答整體',
             '不結論',
+            '重抽單位＝場次',
+            '多重比較',
             '不得中途加指標或改門檻',
             '不得用 SP 補數當 pre-race 快照',
     ):
