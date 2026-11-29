@@ -15,6 +15,7 @@
 | R9 | **前端 profile 切換風險**：`NEXT_PUBLIC_MODEL_PROFILE` 可改前端行為 | 低 | 監控 | 若誤設 exp profile 會出 shadow 邏輯 | 預設 `current_v586`；exp profile 只存在於 config，未部署 | 保持預設直至 honest A/B 達標 |
 | R10 | **歷史賽果欄位不齊**：`finish_time` 2026-10/11 為 0%，`margin` 2025-09～2026-03 為 0%；班次命名新舊並存 | 中 | 已緩解 | 任何 speed figure／馬位特徵只能覆蓋部分歷史，跨期比較會偏 | parser 已修；R10 逐場重抓補值（2026-11-29）：1,085 場中 1,073 場判 importer 漏寫，補 finish_time 2,008 列、margin 9,438 列（只補 null、不覆蓋）；官網冇值 12 場、頁面不符 11 場不強填；覆蓋率 finish_time 98.9%（13,369/13,511）、margin 97.4%（13,157/13,511）；`speed_engine` 維持 display_only（未做 honest 回測，凍結期不開新 flag） | 剩餘缺口＝官網冇值／頁面錯誤場次；重跑可續補（resumable） |
 | R13 | **best_time 覆蓋偏窄**：honest 樣本 1,057 場只有 137 場（13.0%）全場 ≥4 匹有 best_time，全部集中在 2026-10/11；舊場次多為空 | 低 | 監控 | 任何速度研究只能代表近兩個月，不能外推；真締速指數條件未齊 | speed shadow 只描述、不入權重；報表標明覆蓋期間。R10 補值後 finish_time 98.9%／margin 97.4%（≥95% 門檻已達），但 best_time 覆蓋未變、honest 回測未做，凍結期不開新 flag | finish_time／margin 全期覆蓋 ≥95%（已達）＋另開 speed figure 研究並通過 honest 回測 |
+| R14 | **ST-20261019 名次佔位值**：11 場全部 `finish_position = horse_no`（DB 冠軍永遠 1 號）；官方頁格式正常、有完成時間／頭馬距離 | 中 | 開放 | 用該日賽果做的速度／命中率／ROI 統計全部無效；speed research 跨期比較會偏 | R10 位置一致性閘門判定 mismatch、未強填任何 finish_time／margin；抽樣 4 場（R1/R4/R8/R11）官方冠軍分別為 6/14/7/8 號，證實為 importer 佔位值而非 parser 缺欄 → **未強填、parser 升級再處理**（實為 importer 來源修正＋重匯）。2026-10-19 排除於 speed research；賽前 P_model 不依賴賽果，不受影響。報表：`reports/margin_mismatch_sample_2026-11-29.md` | 以官方頁重匯該日 11 場名次／完成時間／margin，並通過位置一致性驗證 |
 | R12 | **jockey_upgrade 早達標假象**：blend 0.15 首次回測即 ΔNLL<0、CI 全負、4/5 折，但屬多重測試下的單次命中，且覆蓋率僅 87.8%（首月 2025-09 只有 17%） | 中 | 已證實（監控） | 若因一次達標就開 live，可能重犯 SP 循環性／樣本不足錯誤 | flag 維持 off；只寫 shadow。R12 時間外樣本（discovery 201／confirmation 222，Bonferroni k=2）：兩窗口兩個 blend 全部 CI 含 0，confirmation 只 1/3 折改善 → **全期達標不成立**，信心不提升；正式上線需 ≥50 場真實 pre-race 賠率後獨立 A/B；與 jockeyTrainer 相關 r=0.57（差分）／0.85（水平）→ 只准 blend 合併 | 獨立 A/B 在真實賠率樣本重現 ΔNLL<0 且 CI 全負、≥4/5 折 |
 | R11 | **going／track_course 歷史缺值與詞彙漂移**：補全前 18 場為空／英文 `Good`／舊值；舊 scraper 只認 9 種 going，官方「封地」被誤判無效 | 低 | 已緩解 | going 覆蓋不足會令未來跑道偏差研究樣本偏，且舊 whitelist 會靜靜丟值 | 4 個寫入點共用 `scripts/track_meta.py`（canonical＋英文／別名、拒絕多值猜測、加入封地）；`backfill_track_meta.py` httpx 補全（date/race_no 校驗、不覆蓋有效值）；實測 1,088 場 going 99.9%、track_course 100%；唯一缺口為官方取消的 ST-20261114-06 | 每場非取消賽事 going 非空；跑道偏差模型另需每個 going×賽道桶 ≥30 場 |
 
@@ -52,7 +53,9 @@
 - R10 補值（2026-11-29，httpx 重抓、只補 null）：1,085 場中 importer 漏寫 1,073 場、
   官網冇值 12 場、舊格式 0 場、頁面不符 11 場；寫入 finish_time 2,008 列、margin 9,438 列，
   成功套用 9,397 列（41 列網絡錯誤，重跑可續補）。覆蓋率變為 finish_time 98.9%、
-  margin 97.4%（HV 98.7%／ST 96.6%）；2026-10 餘 87.4% 來自 11 場頁面不符，未強填。
+  margin 97.4%（HV 98.7%／ST 96.6%）；2026-10 餘 87.4% 來自 11 場「頁面不符」＝
+  ST-20261019 全場名次佔位值（`finish_position = horse_no`），官方頁正常、R10 閘門未強填；
+  抽樣 4 場證實並記入 R14（詳見 `reports/margin_mismatch_sample_2026-11-29.md`）。
   報表：`reports/missing_fields_2026-11-28.md`、`reports/results_quality_2026-11-29.md`。
   `finish_time_margin`／`speed_engine` 維持 off；補值不入任何權重或預測。
 - 線 2-B 實測（2026-11-28，唯讀）：補全後 1,088 場 going 99.9%（唯一缺口＝官方取消
@@ -96,4 +99,7 @@
 - 2026-11-29：生產熱修 b5b96b3 — 前端誤把 odds_drift `points` 的 `[ts, odds]` 當 `{t,o}`，
   點開馬匹抽屜即 TypeError 全頁崩潰；`fetchOddsDrift` 統一正規化兩種格式並加 node 測試；
   已部署（Vercel Production `b5b96b3`），模型輸出／權重零改動。
+- 2026-11-29：margin 2026-10 殘留抽樣 — 11 場全屬 ST-20261019 名次佔位值
+  （`finish_position = horse_no`），官方頁格式正常；R10 未強填，新增 R14，
+  該日排除於 speed research，待獨立 re-import。報表：`reports/margin_mismatch_sample_2026-11-29.md`。
 - 相關文件：`reports/phase1_freeze_2026-11-28.md`、`FLAGS.md`、`reports/honest_vs_current_v586.md`。
