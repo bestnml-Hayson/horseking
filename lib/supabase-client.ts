@@ -445,14 +445,58 @@ export interface OddsDriftEntry {
   points: OddsDriftPoint[]
 }
 
+/**
+ * odds_injection.py writes `points` as compact `[timestamp, odds]` pairs while
+ * the UI renders `{t, o}` objects; accept both shapes so the drawer cannot
+ * crash on a payload-format mismatch.
+ */
+export function normalizeDriftPoints(raw: unknown): OddsDriftPoint[] {
+  if (!Array.isArray(raw)) return []
+  const points: OddsDriftPoint[] = []
+  for (const item of raw) {
+    if (Array.isArray(item)) {
+      const [t, o] = item as unknown[]
+      if (typeof t === 'number' && typeof o === 'number' && Number.isFinite(t) && Number.isFinite(o)) {
+        points.push({ t, o })
+      }
+      continue
+    }
+    if (item && typeof item === 'object') {
+      const { t, o } = item as Partial<OddsDriftPoint>
+      if (typeof t === 'number' && typeof o === 'number' && Number.isFinite(t) && Number.isFinite(o)) {
+        points.push({ t, o })
+      }
+    }
+  }
+  return points
+}
+
+export function normalizeOddsDriftRunners(raw: unknown): Map<string, OddsDriftEntry> {
+  const map = new Map<string, OddsDriftEntry>()
+  if (!raw || typeof raw !== 'object') return map
+  for (const [runnerId, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue
+    const entry = value as Partial<OddsDriftEntry> & { points?: unknown }
+    if (typeof entry.open !== 'number' || typeof entry.last !== 'number') continue
+    if (!Number.isFinite(entry.open) || !Number.isFinite(entry.last)) continue
+    map.set(runnerId, {
+      open: entry.open,
+      last: entry.last,
+      open_at: entry.open_at,
+      last_at: entry.last_at,
+      points: normalizeDriftPoints(entry.points),
+    })
+  }
+  return map
+}
+
 /** Opening vs latest price, collected by scripts/odds_injection.py on every tick. */
 export async function fetchOddsDrift(raceId: string): Promise<Map<string, OddsDriftEntry>> {
   try {
     const res = await fetch(`/api/odds-drift?raceId=${encodeURIComponent(raceId)}`, { cache: 'no-store' })
     if (!res.ok) return new Map()
     const json = await res.json()
-    const runners = (json?.runners ?? {}) as Record<string, OddsDriftEntry>
-    return new Map(Object.entries(runners))
+    return normalizeOddsDriftRunners(json?.runners)
   } catch (e) {
     console.error('[fetchOddsDrift] error:', e)
     return new Map()
