@@ -67,7 +67,7 @@
   東方魅影 `horse_id=K028`／`ST-20261129-01`：「落飛 -6.0%｜已收集 2 個時點｜開盤 5.0 → 最新 4.7」；
   君達得 `horse_id=H392`／`ST-20261129-01`：「回飛 +23.1%｜已收集 2 個時點｜開盤 5.2 → 最新 6.4」；
   同一頁 87 條 console 全部 level=log、0 warning／error。**功能層驗證通過（DOM 文字＋
-  DB odds_drift 核對）；截圖因 viewport 隱藏不可用，屬 known gap**（不寫「已完整驗證」）。
+  DB odds_drift 核對）；截圖因 viewport 隱藏不可用，屬 known gap**（僅限此層級，不外推）。
   證據 `reports/prod_smoke_2026-11-29.json`。Bash Playwright 受分類器限制，
   改用 in-app browser 執行；腳本 `scripts/prod_smoke.py`。
 - 線 2-B 實測（2026-11-28，唯讀）：補全後 1,088 場 going 99.9%（唯一缺口＝官方取消
