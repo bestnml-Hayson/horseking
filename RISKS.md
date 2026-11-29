@@ -66,8 +66,9 @@
   DOM 文字證據（10:10 重開兩個 drawer、evaluate_script 抽取）：
   東方魅影 `horse_id=K028`／`ST-20261129-01`：「落飛 -6.0%｜已收集 2 個時點｜開盤 5.0 → 最新 4.7」；
   君達得 `horse_id=H392`／`ST-20261129-01`：「回飛 +23.1%｜已收集 2 個時點｜開盤 5.2 → 最新 6.4」；
-  同一頁 87 條 console 全部 level=log、0 warning／error。截圖仍不可得（viewport 隱藏），
-  已如實標示；證據 `reports/prod_smoke_2026-11-29.json`。Bash Playwright 受分類器限制，
+  同一頁 87 條 console 全部 level=log、0 warning／error。**功能層驗證通過（DOM 文字＋
+  DB odds_drift 核對）；截圖因 viewport 隱藏不可用，屬 known gap**（不寫「已完整驗證」）。
+  證據 `reports/prod_smoke_2026-11-29.json`。Bash Playwright 受分類器限制，
   改用 in-app browser 執行；腳本 `scripts/prod_smoke.py`。
 - 線 2-B 實測（2026-11-28，唯讀）：補全後 1,088 場 going 99.9%（唯一缺口＝官方取消
   ST-20261114-06）、track_course 100%；9 種 going，非好地 25.2%（274 場）。
@@ -113,7 +114,8 @@
 - 2026-11-29：margin 2026-10 殘留抽樣 — 11 場全屬 ST-20261019 名次佔位值
   （`finish_position = horse_no`），官方頁格式正常；R10 未強填，新增 R14，
   該日排除於 speed research，待獨立 re-import。報表：`reports/margin_mismatch_sample_2026-11-29.md`。
-- 2026-11-29：賽前 prod smoke 通過（drawer 零白屏、console 零 error、無殘留進程）；
+- 2026-11-29：賽前 prod smoke 功能層通過（DOM 文字＋DB odds_drift 核對；drawer 零白屏、
+  console 零 error、無殘留進程；截圖因 viewport 隱藏不可用，屬 known gap）；
   R12 結案措辭同步 FLAGS／RISKS（時間外不成立、維持 off、日後 ≥50 場再獨立 A/B）。
 - 2026-11-29：P0–P2 補漏 A／B／C —（A）prod smoke 補 DOM 文字證據
   （K028 東方魅影、H392 君達得，同屬 ST-20261129-01；87 條 console 全 level=log、
