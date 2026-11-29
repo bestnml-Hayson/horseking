@@ -139,6 +139,14 @@ def tick(dry_run: bool = False) -> int:
 
         failures += not run_phase('Phase 3: refill purged runner rows', _integrity)
 
+    if d['archive']:
+        def _postrace():
+            import snapshot_postrace_check as P
+            outcome = P.run_for_today(supabase, dry_run=dry_run)
+            print(f"  [PostRace] snapshot completeness: {outcome}")
+
+        failures += not run_phase('Phase 4: post-race snapshot completeness', _postrace)
+
     return 1 if failures else 0
 
 
