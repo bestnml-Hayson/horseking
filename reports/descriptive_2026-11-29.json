@@ -1,0 +1,292 @@
+{
+  "generated_at": "2026-11-29T09:36:06.145457+08:00",
+  "races_total": 1099,
+  "races_usable": 1088,
+  "excluded_placeholder": [
+    "ST-20261019-01",
+    "ST-20261019-02",
+    "ST-20261019-03",
+    "ST-20261019-04",
+    "ST-20261019-05",
+    "ST-20261019-06",
+    "ST-20261019-07",
+    "ST-20261019-08",
+    "ST-20261019-09",
+    "ST-20261019-10",
+    "ST-20261019-11"
+  ],
+  "going": {
+    "missing": 12,
+    "missing_by_date": {
+      "2026-11-14": 1,
+      "2026-11-29": 11
+    },
+    "counts": {
+      "好地": 802,
+      "好地至快地": 229,
+      "未知": 12,
+      "黏地": 11,
+      "好地至黏地": 9,
+      "軟地": 8,
+      "濕慢地": 7,
+      "封地": 6,
+      "慢地": 2,
+      "快地": 2
+    },
+    "by_venue": {
+      "好地": {
+        "HV": 309,
+        "ST": 493
+      },
+      "好地至快地": {
+        "HV": 109,
+        "ST": 120
+      },
+      "好地至黏地": {
+        "HV": 2,
+        "ST": 7
+      },
+      "黏地": {
+        "ST": 11
+      },
+      "濕慢地": {
+        "ST": 7
+      },
+      "軟地": {
+        "ST": 8
+      },
+      "封地": {
+        "ST": 6
+      },
+      "慢地": {
+        "ST": 2
+      },
+      "快地": {
+        "ST": 2
+      },
+      "未知": {
+        "ST": 12
+      }
+    },
+    "non_good": 286
+  },
+  "best_time": {
+    "2025-09": {
+      "races": 55,
+      "usable": 0
+    },
+    "2025-10": {
+      "races": 85,
+      "usable": 0
+    },
+    "2025-11": {
+      "races": 83,
+      "usable": 0
+    },
+    "2025-12": {
+      "races": 76,
+      "usable": 0
+    },
+    "2026-01": {
+      "races": 91,
+      "usable": 0
+    },
+    "2026-02": {
+      "races": 81,
+      "usable": 0
+    },
+    "2026-03": {
+      "races": 90,
+      "usable": 0
+    },
+    "2026-04": {
+      "races": 89,
+      "usable": 0
+    },
+    "2026-05": {
+      "races": 91,
+      "usable": 0
+    },
+    "2026-06": {
+      "races": 71,
+      "usable": 0
+    },
+    "2026-07": {
+      "races": 51,
+      "usable": 0
+    },
+    "2026-09": {
+      "races": 55,
+      "usable": 0
+    },
+    "2026-10": {
+      "races": 80,
+      "usable": 68
+    },
+    "2026-11": {
+      "races": 90,
+      "usable": 59
+    }
+  },
+  "coverage": {
+    "venue": [
+      {
+        "bucket": "HV",
+        "races": 420,
+        "runners": 4924,
+        "finish_time": "100.0%",
+        "margin": "98.7%",
+        "full_time_races": 420,
+        "flag": ""
+      },
+      {
+        "bucket": "ST",
+        "races": 668,
+        "runners": 8446,
+        "finish_time": "100.0%",
+        "margin": "98.2%",
+        "full_time_races": 655,
+        "flag": ""
+      }
+    ],
+    "distance": [
+      {
+        "bucket": "1201-1600m",
+        "races": 253,
+        "runners": 3316,
+        "finish_time": "100.0%",
+        "margin": "98.6%",
+        "full_time_races": 247,
+        "flag": ""
+      },
+      {
+        "bucket": ">1600m",
+        "races": 279,
+        "runners": 3339,
+        "finish_time": "100.0%",
+        "margin": "98.0%",
+        "full_time_races": 278,
+        "flag": ""
+      },
+      {
+        "bucket": "≤1200m",
+        "races": 541,
+        "runners": 6533,
+        "finish_time": "100.0%",
+        "margin": "98.5%",
+        "full_time_races": 535,
+        "flag": ""
+      },
+      {
+        "bucket": "未知",
+        "races": 15,
+        "runners": 182,
+        "finish_time": "100.0%",
+        "margin": "99.5%",
+        "full_time_races": 15,
+        "flag": "樣本不足"
+      }
+    ],
+    "class": [
+      {
+        "bucket": "Class 1",
+        "races": 3,
+        "runners": 30,
+        "finish_time": "100.0%",
+        "margin": "100.0%",
+        "full_time_races": 3,
+        "flag": "樣本不足"
+      },
+      {
+        "bucket": "Class 2",
+        "races": 40,
+        "runners": 438,
+        "finish_time": "100.0%",
+        "margin": "97.9%",
+        "full_time_races": 40,
+        "flag": ""
+      },
+      {
+        "bucket": "Class 3",
+        "races": 168,
+        "runners": 2104,
+        "finish_time": "100.0%",
+        "margin": "97.5%",
+        "full_time_races": 168,
+        "flag": ""
+      },
+      {
+        "bucket": "Class 4",
+        "races": 270,
+        "runners": 3445,
+        "finish_time": "100.0%",
+        "margin": "98.5%",
+        "full_time_races": 270,
+        "flag": ""
+      },
+      {
+        "bucket": "Class 5",
+        "races": 79,
+        "runners": 993,
+        "finish_time": "100.0%",
+        "margin": "98.9%",
+        "full_time_races": 79,
+        "flag": ""
+      },
+      {
+        "bucket": "未知",
+        "races": 62,
+        "runners": 659,
+        "finish_time": "100.0%",
+        "margin": "95.8%",
+        "full_time_races": 62,
+        "flag": ""
+      },
+      {
+        "bucket": "第一班",
+        "races": 2,
+        "runners": 23,
+        "finish_time": "100.0%",
+        "margin": "100.0%",
+        "full_time_races": 2,
+        "flag": "樣本不足"
+      },
+      {
+        "bucket": "第三班",
+        "races": 136,
+        "runners": 1654,
+        "finish_time": "99.9%",
+        "margin": "98.9%",
+        "full_time_races": 131,
+        "flag": ""
+      },
+      {
+        "bucket": "第二班",
+        "races": 31,
+        "runners": 323,
+        "finish_time": "100.0%",
+        "margin": "98.5%",
+        "full_time_races": 29,
+        "flag": ""
+      },
+      {
+        "bucket": "第五班",
+        "races": 73,
+        "runners": 924,
+        "finish_time": "100.0%",
+        "margin": "98.7%",
+        "full_time_races": 72,
+        "flag": ""
+      },
+      {
+        "bucket": "第四班",
+        "races": 224,
+        "runners": 2777,
+        "finish_time": "100.0%",
+        "margin": "99.1%",
+        "full_time_races": 219,
+        "flag": ""
+      }
+    ]
+  }
+}
