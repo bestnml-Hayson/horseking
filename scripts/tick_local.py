@@ -84,9 +84,6 @@ def tick(dry_run: bool = False) -> int:
           f"archive={d['archive']} discover={d['discover']} integrity={d['integrity_work']} "
           f"({d['reason']})")
 
-    if not (d['odds'] or d['archive'] or d['discover'] or d['integrity_work']):
-        return 0
-
     supabase = get_supabase()
     failures = 0
 
@@ -139,13 +136,15 @@ def tick(dry_run: bool = False) -> int:
 
         failures += not run_phase('Phase 3: refill purged runner rows', _integrity)
 
-    if d['archive']:
-        def _postrace():
-            import snapshot_postrace_check as P
-            outcome = P.run_for_today(supabase, dry_run=dry_run)
-            print(f"  [PostRace] snapshot completeness: {outcome}")
+    # Runs on every tick, idle ones included. The check itself only writes once
+    # the last race is 60 min past the off and is idempotent, so a tick that
+    # starts after the window closed catches up without anyone typing --force.
+    def _postrace():
+        import snapshot_postrace_check as P
+        outcome = P.run_for_today(supabase, dry_run=dry_run)
+        print(f"  [PostRace] snapshot completeness: {outcome}")
 
-        failures += not run_phase('Phase 4: post-race snapshot completeness', _postrace)
+    failures += not run_phase('Phase 4: post-race snapshot completeness', _postrace)
 
     return 1 if failures else 0
 

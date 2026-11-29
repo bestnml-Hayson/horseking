@@ -35,6 +35,7 @@ BAND_ORDER = ('≤10', '11-12', '13-14', '15+')
 IDEAL_WINDOW = {'open': (60, 180), '60m': (16, 60), '15m': (6, 15), 'close': (0, 5)}
 REPORT_ID = 'odds_snapshot_report'
 WEEKLY_ID = 'odds_snapshot_weekly_report'
+POSTRACE_ID = 'snapshot_postrace_check'
 
 
 def field_band(size):
@@ -93,6 +94,73 @@ def _fetch_in_chunks(supabase, table, columns, key, values, chunk=40):
                 break
             start += 1000
     return out
+
+
+def _previous_day(generated):
+    try:
+        day = datetime.strptime(str(generated)[:10], '%Y-%m-%d')
+    except ValueError:
+        return None
+    return (day - timedelta(days=1)).strftime('%Y-%m-%d')
+
+
+def load_postrace_status(supabase):
+    try:
+        resp = retry_supabase(
+            lambda: supabase.table('pipeline_status').select('status_json,last_run')
+            .eq('id', POSTRACE_ID).execute())
+        rows = resp.data or []
+        if not rows:
+            return {}
+        status = dict(rows[0].get('status_json') or {})
+        if rows[0].get('last_run'):
+            status.setdefault('last_run', rows[0]['last_run'])
+        return status
+    except Exception as e:
+        print(f'[SnapshotReport] WARN postrace status unreadable: {e}')
+        return {}
+
+
+def _prev_day_has_races(supabase, generated):
+    prev = _previous_day(generated)
+    if not prev:
+        return None
+    try:
+        resp = retry_supabase(
+            lambda: supabase.table('races').select('race_id')
+            .eq('race_date', prev).limit(1).execute())
+        count = getattr(resp, 'count', None)
+        return count > 0 if count is not None else bool(resp.data)
+    except Exception as e:
+        print(f'[SnapshotReport] WARN previous-day races unreadable: {e}')
+        return None
+
+
+def postrace_summary(status, generated, had_races=None):
+    """Did yesterday's post-race snapshot check (tick Phase 4) run?"""
+    prev = _previous_day(generated)
+    status = status or {}
+    attempted = status.get('attempted_date')
+    last_run = status.get('last_run')
+    info = {'date': prev, 'attempted_date': attempted, 'last_run': last_run,
+            'ran': None}
+    if not prev:
+        info['line'] = '昨日賽後 Phase 4：日期無法解析，未能核對。'
+        return info
+    if attempted == prev:
+        info['ran'] = True
+        stamp = f'，last_run={str(last_run)[:16]}' if last_run else ''
+        info['line'] = (f'昨日（{prev}）賽後 Phase 4：**已執行**'
+                        f'（outcome={status.get("outcome") or "done"}{stamp}）。')
+        return info
+    if had_races is False:
+        info['line'] = f'昨日（{prev}）無賽事，賽後 Phase 4 不適用。'
+        return info
+    info['ran'] = False
+    info['line'] = (f'昨日（{prev}）賽後 Phase 4：**未執行**'
+                    f'（attempted_date={attempted or "無紀錄"}）→ 需人手補跑 '
+                    f'`python scripts/snapshot_postrace_check.py --date {prev}`。')
+    return info
 
 
 def build_report(rows, races_by_id, runners_by_race):
@@ -210,10 +278,14 @@ def _offset_cell(offset):
     return f'{avg:.0f}/{mx:.0f}'
 
 
-def render_markdown(report, progress, store, generated):
+def render_markdown(report, progress, store, generated, postrace=None):
     lines = [
         f'# 賽前賠率快照完整度報表（{generated}）',
         '',
+    ]
+    if postrace:
+        lines.append(f'- {postrace}')
+    lines += [
         f'- 資料來源：`{store}`（表未建立時為 `pipeline_status.odds_snapshots` fallback）',
         f'- 完整賽事：**{progress["complete_pre_race_races"]}/{progress["target"]}**'
         f'（已追蹤 {progress["total_races"]} 場；四 bucket 齊全才計入）',
@@ -442,7 +514,10 @@ def generate_report(supabase=None, date=None, out=None):
     supabase = supabase or get_supabase()
     generated = date or datetime.now(HKT).strftime('%Y-%m-%d')
     report, progress, store = load_report_inputs(supabase)
-    markdown = render_markdown(report, progress, store, generated)
+    postrace = postrace_summary(load_postrace_status(supabase), generated,
+                                had_races=_prev_day_has_races(supabase, generated))
+    markdown = render_markdown(report, progress, store, generated,
+                               postrace=postrace['line'])
     out = out or os.path.join(
         ROOT, 'reports', f'odds_snapshot_completeness_{generated}.md')
     _write(out, markdown)
@@ -456,6 +531,8 @@ def generate_report(supabase=None, date=None, out=None):
         'partial': progress['partial_races'],
         'missing_reason_counts': progress['missing_reason_counts'],
         'fallback_json_bytes': progress.get('fallback_json_bytes'),
+        'postrace_yesterday': {k: postrace[k] for k in
+                               ('date', 'ran', 'attempted_date', 'last_run')},
     })
     return out, report, progress
 

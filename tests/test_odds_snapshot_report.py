@@ -100,6 +100,36 @@ def test_render_markdown_contains_gate_columns_and_reasons():
     assert 'partial 一律不當完整' in md
 
 
+def test_postrace_summary_reports_yesterday_phase4_status():
+    ran = R.postrace_summary(
+        {'attempted_date': '2026-11-28', 'outcome': 'done',
+         'last_run': '2026-11-28T23:50:00+08:00'},
+        '2026-11-29', had_races=True)
+    assert ran['ran'] is True
+    assert '已執行' in ran['line']
+    assert '2026-11-28' in ran['line']
+
+    missed = R.postrace_summary({'attempted_date': '2026-11-26'}, '2026-11-29',
+                                had_races=True)
+    assert missed['ran'] is False
+    assert '未執行' in missed['line']
+    assert '--date 2026-11-28' in missed['line']
+
+    none = R.postrace_summary({}, '2026-11-29', had_races=False)
+    assert none['ran'] is None
+    assert '無賽事' in none['line']
+
+
+def test_render_markdown_shows_postrace_yesterday_status():
+    md = R.render_markdown(
+        {'races': [], 'summary': []},
+        {'complete_pre_race_races': 0, 'total_races': 0, 'target': 50,
+         'store': 'pipeline_status'},
+        'pipeline_status', '2026-11-29',
+        postrace='昨日（2026-11-28）賽後 Phase 4：**未執行**。')
+    assert '昨日（2026-11-28）賽後 Phase 4：**未執行**' in md
+
+
 def test_build_weekly_flags_chronic_bucket_and_venue_split():
     races = []
     for i, venue in enumerate(('ST', 'ST', 'HV')):

@@ -31,6 +31,14 @@ python scripts/odds_snapshots.py
 
 每日另會自動產生完整度報表（見下）並寫入 `pipeline_status.id='odds_snapshot_report'`。
 
+日報頂部固定有一行「昨日（YYYY-MM-DD）賽後 Phase 4：已執行／未執行」：
+
+- 來源：`pipeline_status.snapshot_postrace_check.status_json.attempted_date`；
+- 若昨日有賽事但 Phase 4 未執行，行內附補跑指令（`--date <昨日>`）；
+- Phase 4 由每個 tick 檢查，最後一場 +60 分鐘後自動寫報告；漏跑（例如機器關機）
+  會在下一個 tick 自動補，包括跨日補前一晚，毋須人手 `--force`；
+- 每次未結算 tick 會更新 `last_run` heartbeat（30 分鐘節流），但不動 `attempted_date`。
+
 ## 2. 每週快照完整性週報（自動／手動）
 
 ```bash

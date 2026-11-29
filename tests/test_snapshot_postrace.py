@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
+
 import snapshot_postrace_check as P
 
 HKT = ZoneInfo('Asia/Hong_Kong')
@@ -119,3 +121,96 @@ def test_all_settled_waits_for_off_plus_buffer_or_finished():
     assert P.all_settled([_race(time='13:00', finished=True)], now - timedelta(hours=1)) is True
     assert P.all_settled([_race(time=None)], now) is False
     assert P.all_settled([], now) is False
+
+
+def test_run_for_today_skips_when_already_checked(monkeypatch):
+    calls = []
+    monkeypatch.setattr(P, 'load_status', lambda sb: {'attempted_date': '2026-11-29'})
+    monkeypatch.setattr(P, 'load_races', lambda sb, d: calls.append(d) or [])
+    now = datetime(2026, 11, 29, 20, 0, tzinfo=HKT)
+    assert P.run_for_today(object(), now=now) == 'already'
+    assert calls == []
+
+
+def test_run_for_today_heartbeats_while_not_settled(monkeypatch):
+    beats = []
+    monkeypatch.setattr(P, 'load_status', lambda sb: {})
+    monkeypatch.setattr(
+        P, 'load_races',
+        lambda sb, d: [_race(1, '20:00')] if d == '2026-11-29' else [])
+    monkeypatch.setattr(
+        P, 'write_heartbeat',
+        lambda sb, now, date, outcome, base_status=None:
+            beats.append((date, outcome)))
+    monkeypatch.setattr(P, 'execute', lambda *a, **k: pytest.fail('wrote too early'))
+    now = datetime(2026, 11, 29, 12, 0, tzinfo=HKT)
+    assert P.run_for_today(object(), now=now) == 'not_settled'
+    assert beats == [('2026-11-29', 'not_settled')]
+
+
+def test_run_for_today_backfills_yesterday_without_manual_force(monkeypatch):
+    executed = []
+    monkeypatch.setattr(P, 'load_status', lambda sb: {'attempted_date': '2026-11-27'})
+    monkeypatch.setattr(
+        P, 'load_races',
+        lambda sb, d: [] if d == '2026-11-29' else [_race(finished=True, date=d)])
+    monkeypatch.setattr(
+        P, 'execute',
+        lambda sb, date, now, out_dir, dry_run=False, write=True,
+        races=None, base_status=None: executed.append(date))
+    now = datetime(2026, 11, 29, 9, 0, tzinfo=HKT)
+    assert P.run_for_today(object(), now=now) == 'no_races;yesterday:done'
+    assert executed == ['2026-11-28']
+
+
+def test_run_for_today_runs_todays_check_when_settled(monkeypatch):
+    executed = []
+    monkeypatch.setattr(P, 'load_status', lambda sb: {'attempted_date': '2026-11-28'})
+    monkeypatch.setattr(
+        P, 'load_races',
+        lambda sb, d: [_race(finished=True, date=d)] if d == '2026-11-29' else [])
+    monkeypatch.setattr(
+        P, 'execute',
+        lambda sb, date, now, out_dir, dry_run=False, write=True,
+        races=None, base_status=None: executed.append(date))
+    now = datetime(2026, 11, 29, 20, 0, tzinfo=HKT)
+    assert P.run_for_today(object(), now=now) == 'done'
+    assert executed == ['2026-11-29']
+
+
+class _HeartbeatSB:
+    def __init__(self):
+        self.rows = []
+
+    def table(self, name):
+        assert name == 'pipeline_status'
+        return self
+
+    def upsert(self, row, **kwargs):
+        self.rows.append(row)
+        return self
+
+    def execute(self):
+        return type('Resp', (), {'data': []})()
+
+
+def test_heartbeat_throttles_and_preserves_attempted_date():
+    sb = _HeartbeatSB()
+    now = datetime(2026, 11, 29, 12, 0, tzinfo=HKT)
+    P.write_heartbeat(sb, now, '2026-11-29', 'not_settled',
+                      base_status={'attempted_date': '2026-11-28'},
+                      min_gap_min=30)
+    assert len(sb.rows) == 1
+    assert sb.rows[0]['last_run'] == now.isoformat()
+    status = sb.rows[0]['status_json']
+    assert status['attempted_date'] == '2026-11-28'
+    assert status['heartbeat_outcome'] == 'not_settled'
+    assert status['last_checked'] == now.isoformat()
+
+    recent = {'last_checked': (now - timedelta(minutes=5)).isoformat()}
+    P.write_heartbeat(sb, now, '2026-11-29', 'not_settled', base_status=recent)
+    assert len(sb.rows) == 1
+
+    overdue = {'last_checked': (now - timedelta(minutes=31)).isoformat()}
+    P.write_heartbeat(sb, now, '2026-11-29', 'not_settled', base_status=overdue)
+    assert len(sb.rows) == 2

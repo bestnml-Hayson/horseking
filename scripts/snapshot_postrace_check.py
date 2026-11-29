@@ -188,6 +188,53 @@ def load_races(supabase, date):
         .eq('race_date', date).order('race_no').execute()).data or []
 
 
+def load_status(supabase):
+    try:
+        resp = retry_supabase(
+            lambda: supabase.table('pipeline_status').select('status_json,last_run')
+            .eq('id', STATUS_ID).execute())
+        rows = resp.data or []
+        if not rows:
+            return {}
+        status = dict(rows[0].get('status_json') or {})
+        if rows[0].get('last_run'):
+            status.setdefault('last_run', rows[0]['last_run'])
+        return status
+    except Exception as exc:
+        print(f'[WARN] postrace status unreadable: {exc}')
+        return {}
+
+
+def _since_last_check(status, now, minutes):
+    stamp = status.get('last_checked')
+    if not stamp:
+        return None
+    try:
+        when = datetime.fromisoformat(str(stamp))
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=HKT)
+    return (now - when).total_seconds() / 60 >= minutes
+
+
+def write_heartbeat(supabase, now, date, outcome, base_status=None, min_gap_min=30):
+    """Prove Phase 4 is alive without touching attempted_date or the counter."""
+    base = dict(base_status or {})
+    if outcome != 'done' and _since_last_check(base, now, min_gap_min) is False:
+        return
+    base.update({
+        'last_checked': now.isoformat(),
+        'heartbeat_outcome': outcome,
+        'heartbeat_date': date,
+    })
+    retry_supabase(lambda: supabase.table('pipeline_status').upsert({
+        'id': STATUS_ID,
+        'last_run': now.isoformat(),
+        'status_json': base,
+    }, on_conflict='id').execute())
+
+
 def load_stored_progress(supabase):
     try:
         resp = retry_supabase(
@@ -200,8 +247,8 @@ def load_stored_progress(supabase):
         return {}
 
 
-def collect(supabase, date, now):
-    races = load_races(supabase, date)
+def collect(supabase, date, now, races=None):
+    races = races if races is not None else load_races(supabase, date)
     if not races:
         return None
     rows, store = O.fetch_snapshot_rows(supabase)
@@ -289,24 +336,30 @@ def build_markdown(summary):
     return '\n'.join(lines) + '\n'
 
 
-def persist(supabase, summary, path):
-    rows = {
+def persist(supabase, summary, path, base_status=None):
+    status = dict(base_status or {})
+    status.update({
+        'attempted_date': summary['date'],
+        'outcome': 'done',
+        'last_checked': summary['generated_at'],
+        'heartbeat_outcome': 'done',
         'date': summary['date'],
         'complete_pre_race_races': summary['store_totals']['complete'],
         'today': summary['today'],
         'counter': summary['counter'],
         'store': summary['store'],
         'report': os.path.basename(path) if path else None,
-    }
+    })
     retry_supabase(lambda: supabase.table('pipeline_status').upsert({
         'id': STATUS_ID,
         'last_run': summary['generated_at'],
-        'status_json': {'attempted_date': summary['date'], **rows},
+        'status_json': status,
     }, on_conflict='id').execute())
 
 
-def execute(supabase, date, now, out_dir, dry_run=False, write=True):
-    summary = collect(supabase, date, now)
+def execute(supabase, date, now, out_dir, dry_run=False, write=True,
+            races=None, base_status=None):
+    summary = collect(supabase, date, now, races=races)
     if summary is None:
         return None
     markdown = build_markdown(summary)
@@ -319,7 +372,7 @@ def execute(supabase, date, now, out_dir, dry_run=False, write=True):
         path = os.path.join(out_dir, f"snapshot_postrace_{date}.md")
         with open(path, 'w', encoding='utf-8') as fh:
             fh.write(markdown)
-        persist(supabase, summary, path)
+        persist(supabase, summary, path, base_status=base_status)
     print(markdown)
     print(f"[PostRace] {date}: complete {summary['today']['complete']}/"
           f"{summary['today']['races']} today; store {summary['store_totals']['complete']}/"
@@ -328,19 +381,40 @@ def execute(supabase, date, now, out_dir, dry_run=False, write=True):
     return summary
 
 
-def run_for_today(supabase, now=None, dry_run=False):
-    """Tick hook: run once per day, only after the whole meeting has settled."""
-    now = now or tick_gate.clock_now()
-    today = now.strftime('%Y-%m-%d')
-    if not dry_run and tick_gate.attempted_today(STATUS_ID, today):
-        return 'already'
-    races = load_races(supabase, today)
+def _attempt(supabase, date, now, status, dry_run, heartbeat):
+    races = load_races(supabase, date)
     if not races:
         return 'no_races'
     if not all_settled(races, now):
+        if heartbeat and not dry_run:
+            write_heartbeat(supabase, now, date, 'not_settled', base_status=status)
         return 'not_settled'
-    execute(supabase, today, now, os.path.join(ROOT, 'reports'), dry_run=dry_run)
+    execute(supabase, date, now, os.path.join(ROOT, 'reports'),
+            dry_run=dry_run, races=races, base_status=status)
     return 'done'
+
+
+def run_for_today(supabase, now=None, dry_run=False):
+    """Tick hook: run on every tick so a missed post-race check catches up.
+
+    Today's card is checked first. When today's check cannot run yet (no card,
+    or races still open), yesterday is checked too, so a machine that was off
+    all evening still produces last night's report on the next start.
+    """
+    now = now or tick_gate.clock_now()
+    today = now.strftime('%Y-%m-%d')
+    status = load_status(supabase)
+    if status.get('attempted_date') == today:
+        return 'already'
+    outcome = _attempt(supabase, today, now, status, dry_run, heartbeat=True)
+    if outcome == 'done':
+        return 'done'
+    yesterday = (now - timedelta(days=1)).strftime('%Y-%m-%d')
+    if status.get('attempted_date') != yesterday:
+        backfill = _attempt(supabase, yesterday, now, status, dry_run, heartbeat=False)
+        if backfill == 'done':
+            return f'{outcome};yesterday:done'
+    return outcome
 
 
 def main(argv=None):
@@ -355,11 +429,12 @@ def main(argv=None):
 
     now = tick_gate.clock_now()
     date = args.date or now.strftime('%Y-%m-%d')
-    if not args.force and not args.dry_run and tick_gate.attempted_today(STATUS_ID, date):
-        print(f'[PostRace] {date}: already checked today (use --force to rerun)')
+    supabase = get_supabase()
+    status = load_status(supabase)
+    if not args.force and not args.dry_run and status.get('attempted_date') == date:
+        print(f'[PostRace] {date}: already checked (use --force to rerun)')
         return 0
 
-    supabase = get_supabase()
     races = load_races(supabase, date)
     if not races:
         print(f'[PostRace] {date}: no races')
@@ -369,7 +444,8 @@ def main(argv=None):
     if not write and not args.dry_run:
         print(f'[PostRace] {date}: not settled yet ({len(races)} races); printing only')
         args.dry_run = True
-    execute(supabase, date, now, args.out_dir, dry_run=args.dry_run, write=write)
+    execute(supabase, date, now, args.out_dir, dry_run=args.dry_run, write=write,
+            races=races, base_status=status)
     return 0
 
 

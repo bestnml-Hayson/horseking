@@ -60,7 +60,7 @@
 | 每日完整度報表 | 每日 05:00 HKT（daily cleanup） | `reports/odds_snapshot_completeness_<date>.md`；摘要寫 `pipeline_status.odds_snapshot_report` | — |
 | 每週完整度週報 | `odds_snapshot_report.py --weekly` | 缺 bucket 頻率、`bucket_offset_sec`、HV/ST 差異；長期缺 → 放寬定義（需記錄）或修 scraper | — |
 | 每月數據審計 | `monthly_data_audit.py` | fallback raw/gzip 體積、shadow sparse 次數、3 個月 escalation 時鐘 | — |
-| 賽後完整性檢查 | tick Phase 4（最後一場 +60m 後，每日一次） | `scripts/snapshot_postrace_check.py`；`reports/snapshot_postrace_<date>.md`；核對 recomputed vs stored X/50、缺因分類（未到時／未開價／scraper 失敗）；摘要寫 `pipeline_status.snapshot_postrace_check` | P1 |
+| 賽後完整性檢查 | tick Phase 4（每個 tick 檢查，賽後 +60m 自動補跑） | `scripts/snapshot_postrace_check.py`；`reports/snapshot_postrace_<date>.md`；核對 recomputed vs stored X/50、缺因分類（未到時／未開價／scraper 失敗）；summary＋`last_run` heartbeat 寫 `pipeline_status.snapshot_postrace_check`；漏跑會於下個 tick 自動補（含跨日補前一晚）；翌日 05:00 日報標明昨日是否有執行 | P1 |
 | 報表欄位（凍結） | 9 欄 | `race_id, race_date, venue, n_runners, n_horses_with_4_buckets, odds_nonnull_rate, available_at_complete_rate, bucket_offset_sec, missing_reason` | — |
 | 時間加權融合 | 未開啟 | ≥50 場完整快照後才討論 | — |
 
