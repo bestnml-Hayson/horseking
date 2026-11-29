@@ -11,7 +11,8 @@ results page for that race:
 
 Writes only null finish_time / margin on race_runners. Predictions, odds,
 weights and flags are untouched. Bounded (--max-races) and resumable: each
-run re-selects races that still miss a field.
+run re-selects races that still miss a field, so rerunning is idempotent
+(filled rows are never selected again, updates are update-only, no inserts).
 """
 import argparse
 import json
@@ -197,17 +198,24 @@ def classify_race(rows, page):
 
 
 def apply_updates(supabase, patches, workers=6):
-    """Partial-column upserts fail NOT NULL on the insert path; patch per row."""
+    """Partial-column upserts fail NOT NULL on the insert path; patch per row.
+
+    Update-only by design: rerunning the script re-selects races that still
+    have a null, so a failed row is retried on the next run and a filled row
+    is never touched again. Retries here use exponential backoff (0.5/1/2s).
+    """
     def _one(item):
         runner_id, patch = item
         last = None
-        for _ in range(3):
+        for attempt in range(4):
             try:
                 supabase.table('race_runners').update(patch).eq(
                     'runner_id', runner_id).execute()
                 return True
             except Exception as exc:  # transient PostgREST errors
                 last = exc
+                if attempt < 3:
+                    time.sleep(0.5 * (2 ** attempt))
         print(f'    [WARN] update {runner_id} failed: {last}')
         return False
 
@@ -216,8 +224,9 @@ def apply_updates(supabase, patches, workers=6):
         futures = [pool.submit(_one, item) for item in patches]
         for future in as_completed(futures):
             ok += 1 if future.result() else 0
-    print(f'    [OK] {ok}/{len(patches)} runner rows updated')
-    return ok
+    failed = len(patches) - ok
+    print(f'    [OK] {ok}/{len(patches)} runner rows updated; {failed} failed (rerun to retry)')
+    return ok, failed
 
 
 def fmt_pct(part, whole):
@@ -250,7 +259,10 @@ def build_report(payload):
         f"{payload['totals']['patched_margin']} 列（其餘仍缺＝該馬官網本身無值）。")
     add(f"- 實際成功套用 {payload['applied_rows']} 列"
         + ('（dry-run：只核實、未寫入）' if payload['scope']['dry_run'] else
-           '；個別失敗會在下一次重跑再選中。'))
+           f"；失敗 {payload['failed_rows']} 列（已退避重試 4 次，重跑可續補）。"))
+    add(f"- 全庫剩餘 null：finish_time {payload['remaining_nulls']['finish_time']} 列、"
+        f"margin {payload['remaining_nulls']['margin']} 列"
+        "（= 官網冇值／頁面不符等未強填場次；重跑只會再選仍有 null 的場次）。")
     add('')
     add('## 覆蓋率（補值前 → 補值後，按月份）')
     add('')
@@ -343,10 +355,12 @@ def main():
                 time.sleep(random.uniform(args.sleep_min, args.sleep_max))
 
     applied = 0
+    failed = 0
     if all_patches and not args.dry_run:
-        applied = apply_updates(supabase, [(p['runner_id'], {k: v for k, v in p.items()
-                                                              if k != 'runner_id'})
-                                            for p in all_patches])
+        applied, failed = apply_updates(
+            supabase, [(p['runner_id'], {k: v for k, v in p.items()
+                                         if k != 'runner_id'})
+                       for p in all_patches])
         patch_by_id = {p['runner_id']: p for p in all_patches}
         if applied:
             for row in runners:
@@ -354,6 +368,8 @@ def main():
                 if patch:
                     row.update({k: v for k, v in patch.items() if k != 'runner_id'})
     coverage_after = coverage_by_month(runners, race_meta)
+    remaining_time = sum(1 for r in runners if r.get('finish_time') is None)
+    remaining_margin = sum(1 for r in runners if r.get('margin') is None)
 
     payload = {
         'generated_at': datetime.now(HKT).isoformat(),
@@ -362,6 +378,8 @@ def main():
         'by_month': dict(sorted(by_month.items())),
         'totals': totals,
         'applied_rows': applied,
+        'failed_rows': failed,
+        'remaining_nulls': {'finish_time': remaining_time, 'margin': remaining_margin},
         'coverage_before': coverage_before,
         'coverage_after': coverage_after,
         'errors': dict(errors.most_common(10)),
