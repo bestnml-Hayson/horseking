@@ -11,7 +11,14 @@ Checks, once a month:
 
 It never writes predictions or flags; it only writes a markdown audit file and
 prints it. Update RISKS.md from its output.
+
+Usage:
+  python scripts/monthly_data_audit.py                  # write reports/monthly_data_audit_<YYYY-MM>.md
+  python scripts/monthly_data_audit.py --dry-run        # print only, no file
+  python scripts/monthly_data_audit.py --out-dir DIR    # write elsewhere
+  python scripts/monthly_data_audit.py --help           # this help, no DB access
 """
+import argparse
 import gzip
 import json
 import os
@@ -218,18 +225,32 @@ def render_monthly_markdown(audit):
     return '\n'.join(lines)
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description='Monthly collection audit (read-only): X/50 snapshot gate, fallback '
+                    'JSON/gzip size, shadow sparse counts, DDL escalation clock.')
+    parser.add_argument('--out-dir', default=os.path.join(ROOT, 'reports'),
+                        help='report directory (default: reports/)')
+    parser.add_argument('--dry-run', action='store_true',
+                        help='print the markdown only; do not write a file')
+    args = parser.parse_args(argv)
+
     supabase = get_supabase()
     audit = build_audit(supabase)
     markdown = render_monthly_markdown(audit)
     month = audit['generated'][:7]
-    out = os.path.join(ROOT, 'reports', f'monthly_data_audit_{month}.md')
+    if args.dry_run:
+        print(markdown)
+        print('[MonthlyAudit] dry-run: no file written')
+        return 0
+    out = os.path.join(args.out_dir, f'monthly_data_audit_{month}.md')
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, 'w', encoding='utf-8') as fh:
         fh.write(markdown)
     print(markdown)
     print(f'[MonthlyAudit] -> {out}')
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -150,6 +150,61 @@ def test_fallback_prunes_older_than_retention():
     races = sb.writes[-1][1]['status_json']['races']
     assert 'OLD' not in races
     assert 'ST-20261202-01' in races
+
+
+def test_fallback_retention_boundary_keeps_exactly_keep_days():
+    O.reset_table_cache()
+    sb = _SB(fail_table=True)
+    now = datetime(2026, 12, 2, 15, 30, tzinfo=HKT)
+    keep = (now - timedelta(days=O.KEEP_DAYS)).strftime('%Y-%m-%d')
+    drop = (now - timedelta(days=O.KEEP_DAYS + 1)).strftime('%Y-%m-%d')
+    sb.state = {'races': {
+        'KEEP': {'race_date': keep, 'rows': {}},
+        'DROP': {'race_date': drop, 'rows': {}},
+    }}
+    O.record_pre_race_snapshots(sb, _race(), {1: 3.0}, {1: 'h1'}, now=now)
+    races = sb.writes[-1][1]['status_json']['races']
+    assert 'KEEP' in races
+    assert 'DROP' not in races
+
+
+def test_progress_reports_fallback_size_only_for_fallback_store():
+    O.reset_table_cache()
+    fallback = _SB(fail_table=True)
+    fallback.state = _state_with_buckets(['open', '60m', '15m', 'close'])
+    progress = O.snapshot_progress(fallback)
+    assert progress['store'] == 'pipeline_status'
+    assert progress['fallback_json_bytes'] > 0
+
+    O.reset_table_cache()
+    table = _SB(fail_table=False)
+    progress = O.snapshot_progress(table)
+    assert progress['store'] == 'table'
+    assert 'fallback_json_bytes' not in progress
+    O.reset_table_cache()
+
+
+def test_table_switchover_leaves_fallback_archive_untouched():
+    O.reset_table_cache()
+    now = datetime(2026, 12, 2, 15, 30, tzinfo=HKT)
+    fallback = _SB(fail_table=True)
+    fallback.state = _state_with_buckets(['open', '60m', '15m'])
+    written, store = O.record_pre_race_snapshots(
+        fallback, _race(), {1: 3.0}, {1: 'h1'}, now=now)
+    assert (written, store) == (1, 'pipeline_status')
+    archived = fallback.writes[-1][1]['status_json']
+    O.reset_table_cache()
+
+    table = _SB(fail_table=False)
+    written, store = O.record_pre_race_snapshots(
+        table, _race(), {2: 4.0}, {2: 'h2'}, now=now)
+    assert (written, store) == (1, 'table')
+    assert [name for name, _, _ in table.writes] == ['odds_snapshots']
+    rows, store = O.fetch_snapshot_rows(table)
+    assert store == 'table'
+    # Fallback rows stay in pipeline_status for the later migration copy.
+    assert 'ST-20261202-01' in archived['races']
+    O.reset_table_cache()
 
 
 def test_record_uses_table_when_available():

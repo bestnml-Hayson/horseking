@@ -14,6 +14,25 @@
 | 融合 α | 0.2；極端賠率（<1.8 或 >25）0.35 | 維持；待 ≥50 場真賽前賠率才做時間加權 A/B | `ee60004` |
 | ROI 標籤 | `SP upper bound` | 所有含 SP 的回測必須標明 | `ee60004` |
 
+## exp_ profile 對照（`config/model_profiles.json`）
+
+> 規則：新增任何 `exp_*` profile，必須同一 commit 在此表加一行；`tests/test_flag_registry.py`
+> 會檢查 config 內每個 `exp_*` 都出現在本文件（CI 強制）。所有 profile 預設不啟用。
+
+| exp_ profile | 對應 flag | 狀態 |
+|---|---|---|
+| `exp_segmented_gamma` | segmented_gamma | off（凍結診斷） |
+| `exp_platt` | platt | off（凍結診斷） |
+| `exp_avail_aware` | avail_aware | off（不採納，只累積證據） |
+| `exp_availability_gate` | availability_gate | off（shadow only） |
+| `exp_draw_v2` | draw_v2 | off（identity 檢查） |
+| `exp_timing_fusion` | timing_fusion | off（需 ≥50 場快照） |
+| `exp_extreme_favourite_guard` | extreme_favourite_guard | off（樣本不足） |
+| `exp_dual_probability` | dual_probability | off（未評估） |
+| `exp_st1000_draw_reversal` | st1000_draw_reversal | off（樣本不足） |
+| `exp_speed_engine` | speed_engine | off（display_only） |
+| `exp_finish_time_margin` | finish_time_margin | off（display_only） |
+
 ## Flags
 
 | Flag | 預設 | 作用 | 達標條件／現狀 | 接線位置 | Commit | 回滾 |
