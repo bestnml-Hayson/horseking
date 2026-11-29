@@ -22,9 +22,48 @@
     "console_errors_current_page": 0,
     "page_errors": 0
   },
+  "drift_evidence": {
+    "method": "DOM innerText extraction via browser-use evaluate_script on the production page (viewport hidden, so no screenshot)",
+    "checked_at": "2026-11-29T10:10:00+08:00",
+    "race_id": "ST-20261129-01",
+    "horses": [
+      {
+        "horse": "東方魅影",
+        "horse_id": "K028",
+        "horse_no": 12,
+        "race_id": "ST-20261129-01",
+        "drawer_heading": "東方魅影",
+        "dom_text": "市場動態 落飛 -6.0% 已收集 2 個時點 開盤 5.0 → 最新 4.7",
+        "dom_segment": "跑法與市場動態 ... 市場動態 落飛 -6.0% 已收集 2 個時點 開盤 5.0 → 最新 4.7 5.0 → 4.7",
+        "db_open": 5.0,
+        "db_last": 4.7,
+        "db_points": 2,
+        "db_open_at": "2026-11-28T12:14:28+08:00",
+        "db_last_at": "2026-11-29T09:59:26+08:00"
+      },
+      {
+        "horse": "君達得",
+        "horse_id": "H392",
+        "horse_no": 3,
+        "race_id": "ST-20261129-01",
+        "drawer_heading": "君達得",
+        "dom_text": "市場動態 回飛 +23.1% 已收集 2 個時點 開盤 5.2 → 最新 6.4",
+        "dom_segment": "跑法與市場動態 ... 市場動態 回飛 +23.1% 已收集 2 個時點 開盤 5.2 → 最新 6.4 5.2 → 6.4",
+        "db_open": 5.2,
+        "db_last": 6.4,
+        "db_points": 2,
+        "db_open_at": "2026-11-28T12:14:28+08:00",
+        "db_last_at": "2026-11-29T09:59:26+08:00"
+      }
+    ],
+    "console_error_count": 0,
+    "console_note": "87 console messages on the production page, all level=log (fetchLatestRaces / RaceDashboard); zero warning/error entries",
+    "screenshot": "unavailable (NATIVE_BROWSER_VIEWPORT_UNAVAILABLE); DOM text recorded instead"
+  },
   "notes": [
     "Preserved console history still shows the pre-fix TypeError from localhost:3200 (old local build); it is not from the production page.",
     "No Playwright/headless browser processes left running after the check (wmic count = 0).",
-    "Screenshot unavailable: in-app browser viewport hidden; DOM evidence recorded instead."
+    "Screenshot unavailable: in-app browser viewport hidden; DOM evidence recorded instead.",
+    "2026-11-29T10:10 follow-up: reopened both drawers on production and captured the 市場動態 DOM text; horse_id/race_id resolved from Supabase (horses + race_runners, read-only)."
   ]
 }
