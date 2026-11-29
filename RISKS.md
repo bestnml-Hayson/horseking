@@ -1,6 +1,6 @@
 # 風險登記（Risk Register）
 
-最後更新：2026-11-28　適用版本：v5.86（P0 凍結＋P1 shadow＋P2 快照收集）
+最後更新：2026-11-29　適用版本：v5.86（P0 凍結＋P1 shadow＋P2 快照收集）
 
 | ID | 風險 | 等級 | 狀態 | 影響 | 緩解 | 關閉條件 |
 |---|---|---|---|---|---|---|
@@ -13,8 +13,8 @@
 | R7 | **avail_aware 未驗證**：隔離後 +0.0028、CI 含 0、3/5 fold | 中 | 已否決 | 若誤開會令 NLL 變差 | 維持 flag off，只留 shadow 證據；不再開 combined／stack 變體 | 未來真實缺賠率樣本重測並達標 |
 | R8 | **CI 未經實跑**：新增 `.github/workflows/ci.yml` 只在 push 後才首次執行 | 低 | 已關閉 | 首次 push 可能因環境差異失敗 | 本地已跑同一組 pytest／tsx／validate；CI 失敗不影響 runtime | 2026-11-28 首次 push 後 CI run `46110499138` 全綠（36s）：config 一致性、leakage、odds writer idempotency、PREREGISTERED_AB.md 檢查全過；tag `v5.86-honest-baseline-l2` 已推；Vercel Production `23b74cb` success |
 | R9 | **前端 profile 切換風險**：`NEXT_PUBLIC_MODEL_PROFILE` 可改前端行為 | 低 | 監控 | 若誤設 exp profile 會出 shadow 邏輯 | 預設 `current_v586`；exp profile 只存在於 config，未部署 | 保持預設直至 honest A/B 達標 |
-| R10 | **歷史賽果欄位不齊**：`finish_time` 2026-10/11 為 0%，`margin` 2025-09～2026-03 為 0%；班次命名新舊並存 | 中 | 開放 | 任何 speed figure／馬位特徵只能覆蓋部分歷史，跨期比較會偏 | parser 已修（三個 importer 共用）；報表逐月標低覆蓋原因；未重抓前只用 2026-04 後且兩欄齊的場次做 speed 研究 | 重抓 2025-09～2026-11 缺欄場次並把覆蓋率寫入 `pipeline_status.results_quality_report` |
-| R13 | **best_time 覆蓋偏窄**：honest 樣本 1,057 場只有 137 場（13.0%）全場 ≥4 匹有 best_time，全部集中在 2026-10/11；舊場次多為空 | 低 | 監控 | 任何速度研究只能代表近兩個月，不能外推；真締速指數條件未齊 | speed shadow 只描述、不入權重；報表標明覆蓋期間；真指數等 finish_time/margin 補齊 | finish_time／margin 全期覆蓋 ≥95% 後另開 speed figure 研究 |
+| R10 | **歷史賽果欄位不齊**：`finish_time` 2026-10/11 為 0%，`margin` 2025-09～2026-03 為 0%；班次命名新舊並存 | 中 | 已緩解 | 任何 speed figure／馬位特徵只能覆蓋部分歷史，跨期比較會偏 | parser 已修；R10 逐場重抓補值（2026-11-29）：1,085 場中 1,073 場判 importer 漏寫，補 finish_time 2,008 列、margin 9,438 列（只補 null、不覆蓋）；官網冇值 12 場、頁面不符 11 場不強填；覆蓋率 finish_time 98.9%（13,369/13,511）、margin 97.4%（13,157/13,511）；`speed_engine` 維持 display_only（未做 honest 回測，凍結期不開新 flag） | 剩餘缺口＝官網冇值／頁面錯誤場次；重跑可續補（resumable） |
+| R13 | **best_time 覆蓋偏窄**：honest 樣本 1,057 場只有 137 場（13.0%）全場 ≥4 匹有 best_time，全部集中在 2026-10/11；舊場次多為空 | 低 | 監控 | 任何速度研究只能代表近兩個月，不能外推；真締速指數條件未齊 | speed shadow 只描述、不入權重；報表標明覆蓋期間。R10 補值後 finish_time 98.9%／margin 97.4%（≥95% 門檻已達），但 best_time 覆蓋未變、honest 回測未做，凍結期不開新 flag | finish_time／margin 全期覆蓋 ≥95%（已達）＋另開 speed figure 研究並通過 honest 回測 |
 | R12 | **jockey_upgrade 早達標假象**：blend 0.15 首次回測即 ΔNLL<0、CI 全負、4/5 折，但屬多重測試下的單次命中，且覆蓋率僅 87.8%（首月 2025-09 只有 17%） | 中 | 已證實（監控） | 若因一次達標就開 live，可能重犯 SP 循環性／樣本不足錯誤 | flag 維持 off；只寫 shadow。R12 時間外樣本（discovery 201／confirmation 222，Bonferroni k=2）：兩窗口兩個 blend 全部 CI 含 0，confirmation 只 1/3 折改善 → **全期達標不成立**，信心不提升；正式上線需 ≥50 場真實 pre-race 賠率後獨立 A/B；與 jockeyTrainer 相關 r=0.57（差分）／0.85（水平）→ 只准 blend 合併 | 獨立 A/B 在真實賠率樣本重現 ΔNLL<0 且 CI 全負、≥4/5 折 |
 | R11 | **going／track_course 歷史缺值與詞彙漂移**：補全前 18 場為空／英文 `Good`／舊值；舊 scraper 只認 9 種 going，官方「封地」被誤判無效 | 低 | 已緩解 | going 覆蓋不足會令未來跑道偏差研究樣本偏，且舊 whitelist 會靜靜丟值 | 4 個寫入點共用 `scripts/track_meta.py`（canonical＋英文／別名、拒絕多值猜測、加入封地）；`backfill_track_meta.py` httpx 補全（date/race_no 校驗、不覆蓋有效值）；實測 1,088 場 going 99.9%、track_course 100%；唯一缺口為官方取消的 ST-20261114-06 | 每場非取消賽事 going 非空；跑道偏差模型另需每個 going×賽道桶 ≥30 場 |
 
@@ -49,6 +49,12 @@
   （HV 80.5%、ST 85.7%），margin 27.6%；16 行 margin >30L 屬尾隨馬（保留）；
   頭馬非最快 1 場（ST-20260308-05，94.64 vs 94.62s）。締速基準 28 組（距離未知不進組）。
   報表：`reports/results_quality_2026-11-28.md`、`reports/speed_baseline_2026-11-28.json`。
+- R10 補值（2026-11-29，httpx 重抓、只補 null）：1,085 場中 importer 漏寫 1,073 場、
+  官網冇值 12 場、舊格式 0 場、頁面不符 11 場；寫入 finish_time 2,008 列、margin 9,438 列，
+  成功套用 9,397 列（41 列網絡錯誤，重跑可續補）。覆蓋率變為 finish_time 98.9%、
+  margin 97.4%（HV 98.7%／ST 96.6%）；2026-10 餘 87.4% 來自 11 場頁面不符，未強填。
+  報表：`reports/missing_fields_2026-11-28.md`、`reports/results_quality_2026-11-29.md`。
+  `finish_time_margin`／`speed_engine` 維持 off；補值不入任何權重或預測。
 - 線 2-B 實測（2026-11-28，唯讀）：補全後 1,088 場 going 99.9%（唯一缺口＝官方取消
   ST-20261114-06）、track_course 100%；9 種 going，非好地 25.2%（274 場）。
   分桶：好地 813、好地至快地 229、草地黏地 11、好地至黏地 9、軟地 8、濕慢地 7、
@@ -85,4 +91,9 @@
 - 2026-11-28：R12 jockey_upgrade 時間外樣本（discovery 05→08／confirmation 09→11、
   Bonferroni k=2）；兩個窗口兩個 blend 全部 CI 含 0、confirmation 只 1/3 折 →
   全期達標不成立，維持 shadow、flag off、信心不提升。
+- 2026-11-29：R10 缺欄重抓補值（httpx，只補 null）；finish_time 98.9%、margin 97.4%，
+  R10／R13 覆蓋門檻達標；`finish_time_margin`／`speed_engine` 仍 off，未做 honest 回測前不開新 flag。
+- 2026-11-29：生產熱修 b5b96b3 — 前端誤把 odds_drift `points` 的 `[ts, odds]` 當 `{t,o}`，
+  點開馬匹抽屜即 TypeError 全頁崩潰；`fetchOddsDrift` 統一正規化兩種格式並加 node 測試；
+  已部署（Vercel Production `b5b96b3`），模型輸出／權重零改動。
 - 相關文件：`reports/phase1_freeze_2026-11-28.md`、`FLAGS.md`、`reports/honest_vs_current_v586.md`。

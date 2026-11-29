@@ -1,0 +1,306 @@
+{
+  "generated_at": "2026-11-29T08:24:50.163860+08:00",
+  "scope": {
+    "start": "2025-09-01",
+    "end": "2026-12-31",
+    "venue": null,
+    "order": "newest",
+    "max_races": 0,
+    "dry_run": false
+  },
+  "by_month": {
+    "2025-09": {
+      "races": 55,
+      "importer_gap": 55,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 671
+    },
+    "2025-10": {
+      "races": 85,
+      "importer_gap": 85,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 1055
+    },
+    "2025-11": {
+      "races": 83,
+      "importer_gap": 83,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 1017
+    },
+    "2025-12": {
+      "races": 76,
+      "importer_gap": 76,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 947
+    },
+    "2026-01": {
+      "races": 91,
+      "importer_gap": 91,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 1137
+    },
+    "2026-02": {
+      "races": 81,
+      "importer_gap": 81,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 1000
+    },
+    "2026-03": {
+      "races": 90,
+      "importer_gap": 90,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 1086
+    },
+    "2026-04": {
+      "races": 89,
+      "importer_gap": 89,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 210
+    },
+    "2026-05": {
+      "races": 91,
+      "importer_gap": 91,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 113
+    },
+    "2026-06": {
+      "races": 71,
+      "importer_gap": 71,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 94
+    },
+    "2026-07": {
+      "races": 51,
+      "importer_gap": 51,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 0,
+      "patched_margin": 66
+    },
+    "2026-09": {
+      "races": 55,
+      "importer_gap": 55,
+      "official_missing": 0,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 104,
+      "patched_margin": 160
+    },
+    "2026-10": {
+      "races": 91,
+      "importer_gap": 80,
+      "official_missing": 11,
+      "format_missing": 0,
+      "fetch_error": 11,
+      "patched_time": 982,
+      "patched_margin": 972
+    },
+    "2026-11": {
+      "races": 76,
+      "importer_gap": 75,
+      "official_missing": 1,
+      "format_missing": 0,
+      "fetch_error": 0,
+      "patched_time": 922,
+      "patched_margin": 910
+    }
+  },
+  "totals": {
+    "races": 1085,
+    "importer_gap": 1073,
+    "official_missing": 12,
+    "format_missing": 0,
+    "fetch_error": 11,
+    "patched_time": 2008,
+    "patched_margin": 9438
+  },
+  "applied_rows": 9397,
+  "coverage_before": {
+    "2025-09": {
+      "runners": 677,
+      "finish_time": 677,
+      "margin": 0
+    },
+    "2025-10": {
+      "runners": 1071,
+      "finish_time": 1071,
+      "margin": 0
+    },
+    "2025-11": {
+      "runners": 1030,
+      "finish_time": 1030,
+      "margin": 0
+    },
+    "2025-12": {
+      "runners": 958,
+      "finish_time": 958,
+      "margin": 0
+    },
+    "2026-01": {
+      "runners": 1154,
+      "finish_time": 1154,
+      "margin": 0
+    },
+    "2026-02": {
+      "runners": 1007,
+      "finish_time": 1007,
+      "margin": 0
+    },
+    "2026-03": {
+      "runners": 1101,
+      "finish_time": 1101,
+      "margin": 0
+    },
+    "2026-04": {
+      "runners": 1087,
+      "finish_time": 1087,
+      "margin": 858
+    },
+    "2026-05": {
+      "runners": 1139,
+      "finish_time": 1139,
+      "margin": 1015
+    },
+    "2026-06": {
+      "runners": 889,
+      "finish_time": 889,
+      "margin": 785
+    },
+    "2026-07": {
+      "runners": 637,
+      "finish_time": 637,
+      "margin": 563
+    },
+    "2026-09": {
+      "runners": 679,
+      "finish_time": 575,
+      "margin": 513
+    },
+    "2026-10": {
+      "runners": 1124,
+      "finish_time": 0,
+      "margin": 0
+    },
+    "2026-11": {
+      "runners": 958,
+      "finish_time": 36,
+      "margin": 35
+    }
+  },
+  "coverage_after": {
+    "2025-09": {
+      "runners": 677,
+      "finish_time": 677,
+      "margin": 671
+    },
+    "2025-10": {
+      "runners": 1071,
+      "finish_time": 1071,
+      "margin": 1055
+    },
+    "2025-11": {
+      "runners": 1030,
+      "finish_time": 1030,
+      "margin": 1017
+    },
+    "2025-12": {
+      "runners": 958,
+      "finish_time": 958,
+      "margin": 947
+    },
+    "2026-01": {
+      "runners": 1154,
+      "finish_time": 1154,
+      "margin": 1137
+    },
+    "2026-02": {
+      "runners": 1007,
+      "finish_time": 1007,
+      "margin": 1000
+    },
+    "2026-03": {
+      "runners": 1101,
+      "finish_time": 1101,
+      "margin": 1086
+    },
+    "2026-04": {
+      "runners": 1087,
+      "finish_time": 1087,
+      "margin": 1068
+    },
+    "2026-05": {
+      "runners": 1139,
+      "finish_time": 1139,
+      "margin": 1128
+    },
+    "2026-06": {
+      "runners": 889,
+      "finish_time": 889,
+      "margin": 879
+    },
+    "2026-07": {
+      "runners": 637,
+      "finish_time": 637,
+      "margin": 629
+    },
+    "2026-09": {
+      "runners": 679,
+      "finish_time": 679,
+      "margin": 673
+    },
+    "2026-10": {
+      "runners": 1124,
+      "finish_time": 982,
+      "margin": 972
+    },
+    "2026-11": {
+      "runners": 958,
+      "finish_time": 958,
+      "margin": 945
+    }
+  },
+  "errors": {
+    "mismatch:1/12": 2,
+    "mismatch:1/14": 2,
+    "mismatch:1/10": 2,
+    "mismatch:0/14": 2,
+    "mismatch:0/12": 1,
+    "mismatch:3/14": 1,
+    "mismatch:2/13": 1
+  },
+  "flags": {
+    "finish_time_margin": false,
+    "speed_engine": false
+  }
+}
