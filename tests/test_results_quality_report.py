@@ -163,7 +163,23 @@ def test_render_markdown_lists_placeholder_races_and_true_coverage():
     assert '## 名次佔位場次（margin 非真實）' in markdown
     assert 'ST-20261019-01' in markdown
     assert '真值覆蓋（已剔除 1 場名次佔位）' in markdown
+    # True margin must never be quoted alone: raw precedes it, note follows it.
+    assert '原始覆蓋（含名次佔位）' in markdown
+    assert 'margin 100.0%（6/6）' in markdown
+    assert 'margin 0.0%（0/0）' in markdown
+    assert 'ST-20261019 共 1 場待重匯，重匯前排除於 speed research 之外' in markdown
     assert 'docs/RUNBOOK_DATA_RETRY.md' in markdown
+
+
+def test_placeholder_pending_note_groups_venue_and_date():
+    races = [_race(f'ST-20261019-{i:02d}', date='2026-10-19')
+             for i in range(1, 12)]
+    runners = [_runner(r['race_id'], n, n, 68.0, float(n))
+               for r in races for n in range(1, 7)]
+    quality = R.build_quality(races, runners)
+    assert R.placeholder_pending_note(quality['placeholder_races']) == 'ST-20261019 共 11 場'
+    markdown = R.render_markdown(quality, [], '2026-11-28')
+    assert 'ST-20261019 共 11 場待重匯' in markdown
 
 
 def test_render_markdown_says_none_when_no_placeholder():
@@ -172,6 +188,8 @@ def test_render_markdown_says_none_when_no_placeholder():
     quality = R.build_quality(races, runners)
     markdown = R.render_markdown(quality, [], '2026-11-28')
     assert '未發現 finish_position 與 horse_no 完全一致的場次' in markdown
+    assert '現無名次佔位場次' in markdown
+    assert R.placeholder_pending_note(quality['placeholder_races']) == ''
 
 
 def test_render_markdown_contains_required_sections(tmp_path):

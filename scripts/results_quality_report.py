@@ -87,6 +87,17 @@ def _is_placeholder_race(rows):
     return True
 
 
+def placeholder_pending_note(placeholder_races):
+    """One-line re-import note, e.g. 'ST-20261019 共 11 場'."""
+    if not placeholder_races:
+        return ''
+    groups = defaultdict(int)
+    for p in placeholder_races:
+        date = str(p.get('race_date') or '').replace('-', '') or '?'
+        groups[f"{p.get('venue') or '?'}-{date}"] += 1
+    return '、'.join(f'{key} 共 {n} 場' for key, n in sorted(groups.items()))
+
+
 def build_quality(races, runners):
     """Aggregate coverage and quality checks over finished runners."""
     race_meta = {r['race_id']: r for r in races}
@@ -246,6 +257,7 @@ def _pct(value):
 def render_markdown(quality, baseline, generated):
     overall = quality['overall']
     true = quality['overall_true']
+    pending = placeholder_pending_note(quality['placeholder_races'])
     lines = [
         f'# 賽果數據品質／覆蓋率／締速基準（{generated}）',
         '',
@@ -259,6 +271,9 @@ def render_markdown(quality, baseline, generated):
         f'finish_time {_pct(true["finish_time_rate"])}'
         f'（{true["finish_time"]}/{true["runners"]}）、'
         f'margin {_pct(true["margin_rate"])}（{true["margin"]}/{true["runners"]}）。',
+        (f'- 註：margin 真值與 raw 必須並列解讀；{pending}待重匯，'
+         '重匯前排除於 speed research 之外。' if pending else
+         '- 註：margin 真值與 raw 必須並列解讀；現無名次佔位場次。'),
         '',
         '## 覆蓋率：場地（真值，已剔除佔位場次）',
         '',
@@ -400,6 +415,8 @@ def generate(supabase=None, date=None, out=None, baseline_out=None, min_races=5)
                 'margin_rate_true': round(quality['overall_true']['margin_rate'], 4),
                 'placeholder_races': len(quality['placeholder_races']),
                 'placeholder_runners': quality['placeholder_runners'],
+                'placeholder_pending': placeholder_pending_note(
+                    quality['placeholder_races']) or None,
                 'baseline_groups': len(baseline),
                 'insufficient_groups': sum(1 for g in baseline if not g['sufficient']),
                 'updated_at': datetime.now(HKT).isoformat(),
@@ -417,11 +434,13 @@ def main():
     args = parser.parse_args()
     out, baseline_out, quality, baseline = generate(
         date=args.date, min_races=args.min_races)
+    pending = placeholder_pending_note(quality['placeholder_races'])
+    pending_note = f'; {pending}待重匯，重匯前排除於 speed research 之外' if pending else ''
     print(f"[ResultsQuality] {quality['races']} races, {quality['runners']} runners, "
           f"finish_time {quality['overall']['finish_time_rate'] * 100:.1f}%, "
           f"margin raw {quality['overall']['margin_rate'] * 100:.1f}% / "
           f"true {quality['overall_true']['margin_rate'] * 100:.1f}% "
-          f"({len(quality['placeholder_races'])} placeholder races), "
+          f"({len(quality['placeholder_races'])} placeholder races{pending_note}), "
           f"baseline groups {len(baseline)} -> {out} | {baseline_out}")
 
 
