@@ -136,29 +136,37 @@ def _prev_day_has_races(supabase, generated):
         return None
 
 
+def _last_run_label(last_run):
+    return str(last_run)[:16] if last_run else '無紀錄'
+
+
 def postrace_summary(status, generated, had_races=None):
     """Did yesterday's post-race snapshot check (tick Phase 4) run?"""
     prev = _previous_day(generated)
     status = status or {}
     attempted = status.get('attempted_date')
     last_run = status.get('last_run')
+    stamp = _last_run_label(last_run)
     info = {'date': prev, 'attempted_date': attempted, 'last_run': last_run,
             'ran': None}
     if not prev:
-        info['line'] = '昨日賽後 Phase 4：日期無法解析，未能核對。'
+        info['line'] = (f'昨日賽後 Phase 4：日期無法解析，未能核對'
+                        f'（last_run={stamp}）。')
         return info
     if attempted == prev:
         info['ran'] = True
-        stamp = f'，last_run={str(last_run)[:16]}' if last_run else ''
         info['line'] = (f'昨日（{prev}）賽後 Phase 4：**已執行**'
-                        f'（outcome={status.get("outcome") or "done"}{stamp}）。')
+                        f'（outcome={status.get("outcome") or "done"}，'
+                        f'last_run={stamp}）。')
         return info
     if had_races is False:
-        info['line'] = f'昨日（{prev}）無賽事，賽後 Phase 4 不適用。'
+        info['line'] = (f'昨日（{prev}）無賽事，賽後 Phase 4 不適用'
+                        f'（last_run={stamp}）。')
         return info
     info['ran'] = False
     info['line'] = (f'昨日（{prev}）賽後 Phase 4：**未執行**'
-                    f'（attempted_date={attempted or "無紀錄"}）→ 需人手補跑 '
+                    f'（attempted_date={attempted or "無紀錄"}，'
+                    f'last_run={stamp}）→ 需人手補跑 '
                     f'`python scripts/snapshot_postrace_check.py --date {prev}`。')
     return info
 

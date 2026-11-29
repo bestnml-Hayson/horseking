@@ -108,16 +108,24 @@ def test_postrace_summary_reports_yesterday_phase4_status():
     assert ran['ran'] is True
     assert '已執行' in ran['line']
     assert '2026-11-28' in ran['line']
+    assert 'last_run=2026-11-28T23:50' in ran['line']
 
-    missed = R.postrace_summary({'attempted_date': '2026-11-26'}, '2026-11-29',
-                                had_races=True)
+    missed = R.postrace_summary(
+        {'attempted_date': '2026-11-26', 'last_run': '2026-11-29T19:05:00+08:00'},
+        '2026-11-29', had_races=True)
     assert missed['ran'] is False
     assert '未執行' in missed['line']
     assert '--date 2026-11-28' in missed['line']
+    assert 'last_run=2026-11-29T19:05' in missed['line']
 
-    none = R.postrace_summary({}, '2026-11-29', had_races=False)
+    nothing_ran = R.postrace_summary({}, '2026-11-29', had_races=True)
+    assert 'last_run=無紀錄' in nothing_ran['line']
+
+    none = R.postrace_summary(
+        {'last_run': '2026-11-28T23:50:00+08:00'}, '2026-11-29', had_races=False)
     assert none['ran'] is None
     assert '無賽事' in none['line']
+    assert 'last_run=2026-11-28T23:50' in none['line']
 
 
 def test_render_markdown_shows_postrace_yesterday_status():

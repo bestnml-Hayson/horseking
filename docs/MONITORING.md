@@ -31,7 +31,9 @@ python scripts/odds_snapshots.py
 
 每日另會自動產生完整度報表（見下）並寫入 `pipeline_status.id='odds_snapshot_report'`。
 
-日報頂部固定有一行「昨日（YYYY-MM-DD）賽後 Phase 4：已執行／未執行」：
+日報頂部固定有一行「昨日（YYYY-MM-DD）賽後 Phase 4：已執行／未執行」，並附
+`last_run` 時間戳（例如「已執行（outcome=done，last_run=2026-11-29T19:20）」；
+無賽事／未執行亦會標示 `last_run=…` 或 `last_run=無紀錄`）：
 
 - 來源：`pipeline_status.snapshot_postrace_check.status_json.attempted_date`；
 - 若昨日有賽事但 Phase 4 未執行，行內附補跑指令（`--date <昨日>`）；
