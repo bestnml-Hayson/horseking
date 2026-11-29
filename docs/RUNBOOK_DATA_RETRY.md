@@ -25,6 +25,19 @@ python scripts/backfill_missing_fields.py
 - `remaining_nulls`：全庫仍為 null 的列數；`official_missing`／`mismatch` 場次屬官網冇值／頁面不符，不會強填。
 - 完成後看 `reports/missing_fields_<date>.md` 的新增條目；`finish_time_margin`／`speed_engine` flag 永遠保持 off（除非另有 honest 回測達標）。
 
+## 標準測試指令
+
+```bash
+python -m pytest tests -q      # 唯一標準（等同 npm run test:py）
+npm run test:ts
+npm run validate:config
+```
+
+不要裸跑 `pytest`：repo 曾因 pytest doctest 預設 glob `test*.txt` 收集
+`scripts/test_backfill_output.txt` 而 `UnicodeDecodeError`。該檔已刪除、
+`scripts/test_*.txt` 已列入 `.gitignore`，且 `pytest.ini` 已設 `testpaths = tests`；
+仍以明確 `tests` 路徑作驗收標準。
+
 ## 注意
 
 - 每個請求之間有 1–2 秒 sleep；不要同時開多個實例。

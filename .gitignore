@@ -62,3 +62,6 @@ __pycache__/
 # === Backtest sample cache (regenerable, large) ===
 reports/.samples_*.json
 reports/.honest_samples_*.json
+
+# === Stray pytest output (doctest glob test*.txt would collect these) ===
+scripts/test_*.txt
