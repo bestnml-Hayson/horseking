@@ -13,9 +13,9 @@
 | R7 | **avail_aware 未驗證**：隔離後 +0.0028、CI 含 0、3/5 fold | 中 | 已否決 | 若誤開會令 NLL 變差 | 維持 flag off，只留 shadow 證據；不再開 combined／stack 變體 | 未來真實缺賠率樣本重測並達標 |
 | R8 | **CI 未經實跑**：新增 `.github/workflows/ci.yml` 只在 push 後才首次執行 | 低 | 已關閉 | 首次 push 可能因環境差異失敗 | 本地已跑同一組 pytest／tsx／validate；CI 失敗不影響 runtime | 2026-11-28 首次 push 後 CI run `46110499138` 全綠（36s）：config 一致性、leakage、odds writer idempotency、PREREGISTERED_AB.md 檢查全過；tag `v5.86-honest-baseline-l2` 已推；Vercel Production `23b74cb` success |
 | R9 | **前端 profile 切換風險**：`NEXT_PUBLIC_MODEL_PROFILE` 可改前端行為 | 低 | 監控 | 若誤設 exp profile 會出 shadow 邏輯 | 預設 `current_v586`；exp profile 只存在於 config，未部署 | 保持預設直至 honest A/B 達標 |
-| R10 | **歷史賽果欄位不齊**：`finish_time` 2026-10/11 為 0%，`margin` 2025-09～2026-03 為 0%；班次命名新舊並存 | 中 | 已緩解 | 任何 speed figure／馬位特徵只能覆蓋部分歷史，跨期比較會偏 | parser 已修；R10 逐場重抓補值（2026-11-29）：1,085 場中 1,073 場判 importer 漏寫，補 finish_time 2,008 列、margin 9,438 列（只補 null、不覆蓋）；官網冇值 12 場、頁面不符 11 場不強填；覆蓋率 finish_time 98.9%（13,369/13,511）、margin 97.4%（13,157/13,511）；`speed_engine` 維持 display_only（未做 honest 回測，凍結期不開新 flag） | 剩餘缺口＝官網冇值／頁面錯誤場次；重跑可續補（resumable） |
+| R10 | **歷史賽果欄位不齊**：`finish_time` 2026-10/11 為 0%，`margin` 2025-09～2026-03 為 0%；班次命名新舊並存 | 中 | 已緩解 | 任何 speed figure／馬位特徵只能覆蓋部分歷史，跨期比較會偏 | parser 已修；R10 逐場重抓補值（2026-11-29）：1,085 場中 1,073 場判 importer 漏寫，補 finish_time 2,008 列、margin 9,438 列（只補 null、不覆蓋）；官網冇值 12 場、頁面不符 11 場不強填；原始覆蓋 finish_time 98.9%（13,369/13,511）、margin 97.4%（13,157/13,511）；**剔除 ST-20261019 名次佔位 11 場後真值 finish_time 100.0%（13,369/13,370）、margin 98.4%（13,157/13,370）**，但該日仍不得用於速度研究（見 R14）；`speed_engine` 維持 display_only（未做 honest 回測，凍結期不開新 flag） | 剩餘缺口＝官網冇值／頁面錯誤場次；重跑可續補（resumable） |
 | R13 | **best_time 覆蓋偏窄**：honest 樣本 1,057 場只有 137 場（13.0%）全場 ≥4 匹有 best_time，全部集中在 2026-10/11；舊場次多為空 | 低 | 監控 | 任何速度研究只能代表近兩個月，不能外推；真締速指數條件未齊 | speed shadow 只描述、不入權重；報表標明覆蓋期間。R10 補值後 finish_time 98.9%／margin 97.4%（≥95% 門檻已達），但 best_time 覆蓋未變、honest 回測未做，凍結期不開新 flag | finish_time／margin 全期覆蓋 ≥95%（已達）＋另開 speed figure 研究並通過 honest 回測 |
-| R14 | **ST-20261019 名次佔位值**：11 場全部 `finish_position = horse_no`（DB 冠軍永遠 1 號）；官方頁格式正常、有完成時間／頭馬距離 | 中 | 開放 | 用該日賽果做的速度／命中率／ROI 統計全部無效；speed research 跨期比較會偏 | R10 位置一致性閘門判定 mismatch、未強填任何 finish_time／margin；抽樣 4 場（R1/R4/R8/R11）官方冠軍分別為 6/14/7/8 號，證實為 importer 佔位值而非 parser 缺欄 → **未強填、parser 升級再處理**（實為 importer 來源修正＋重匯）。2026-10-19 排除於 speed research；賽前 P_model 不依賴賽果，不受影響。報表：`reports/margin_mismatch_sample_2026-11-29.md` | 以官方頁重匯該日 11 場名次／完成時間／margin，並通過位置一致性驗證 |
+| R14 | **ST-20261019 名次佔位值**：11 場全部 `finish_position = horse_no`（DB 冠軍永遠 1 號）；官方頁格式正常、有完成時間／頭馬距離 | 中 | 開放 | 用該日賽果做的速度／命中率／ROI 統計全部無效；speed research 跨期比較會偏。**另：任何「margin 覆蓋 ~98%」講法都不可直接當真**——原始 97.4%（13,157/13,511）把此 11 場 141 匹（margin 全空、名次為佔位值）計入分母；剔除後真值 margin 98.4%（13,157/13,370），而該 141 匹的 finish_time 同樣不可用於速度研究 | R10 位置一致性閘門判定 mismatch、未強填任何 finish_time／margin；抽樣 4 場（R1/R4/R8/R11）官方冠軍分別為 6/14/7/8 號，證實為 importer 佔位值而非 parser 缺欄 → **未強填、parser 升級再處理**（實為 importer 來源修正＋重匯）。2026-10-19 排除於 speed research；賽前 P_model 不依賴賽果，不受影響。`results_quality_report.py` 已分拆「原始 vs 真值」覆蓋並自動列出佔位場次；重抓清單 ST-20261019-01…-11 寫入 `docs/RUNBOOK_DATA_RETRY.md`。報表：`reports/margin_mismatch_sample_2026-11-29.md`、`reports/results_quality_2026-11-29.md` | 以官方頁重匯該日 11 場名次／完成時間／margin，並通過位置一致性驗證 |
 | R12 | **jockey_upgrade 早達標假象**：blend 0.15 首次回測即 ΔNLL<0、CI 全負、4/5 折，但屬多重測試下的單次命中，且覆蓋率僅 87.8%（首月 2025-09 只有 17%） | 中 | 已結案（維持 off） | 若因一次達標就開 live，可能重犯 SP 循環性／樣本不足錯誤 | flag 維持 off；只寫 shadow。R12 時間外樣本（discovery 201／confirmation 222，Bonferroni k=2）：兩窗口兩個 blend 全部 CI 含 0，confirmation 只 1/3 折改善 → **時間外不成立、維持 off、日後 ≥50 場真實 pre-race 賠率再獨立 A/B**；與 jockeyTrainer 相關 r=0.57（差分）／0.85（水平）→ 只准 blend 合併 | 獨立 A/B 在 ≥50 場真實賠率樣本重現 ΔNLL<0 且 CI 全負、≥4/5 折 |
 | R11 | **going／track_course 歷史缺值與詞彙漂移**：補全前 18 場為空／英文 `Good`／舊值；舊 scraper 只認 9 種 going，官方「封地」被誤判無效 | 低 | 已緩解 | going 覆蓋不足會令未來跑道偏差研究樣本偏，且舊 whitelist 會靜靜丟值 | 4 個寫入點共用 `scripts/track_meta.py`（canonical＋英文／別名、拒絕多值猜測、加入封地）；`backfill_track_meta.py` httpx 補全（date/race_no 校驗、不覆蓋有效值）；實測 1,088 場 going 99.9%、track_course 100%；唯一缺口為官方取消的 ST-20261114-06 | 每場非取消賽事 going 非空；跑道偏差模型另需每個 going×賽道桶 ≥30 場 |
 
@@ -52,17 +52,23 @@
   報表：`reports/results_quality_2026-11-28.md`、`reports/speed_baseline_2026-11-28.json`。
 - R10 補值（2026-11-29，httpx 重抓、只補 null）：1,085 場中 importer 漏寫 1,073 場、
   官網冇值 12 場、舊格式 0 場、頁面不符 11 場；寫入 finish_time 2,008 列、margin 9,438 列，
-  成功套用 9,397 列（41 列網絡錯誤，重跑可續補）。覆蓋率變為 finish_time 98.9%、
+  成功套用 9,397 列（41 列網絡錯誤，重跑可續補）。原始覆蓋 finish_time 98.9%、
   margin 97.4%（HV 98.7%／ST 96.6%）；2026-10 餘 87.4% 來自 11 場「頁面不符」＝
   ST-20261019 全場名次佔位值（`finish_position = horse_no`），官方頁正常、R10 閘門未強填；
   抽樣 4 場證實並記入 R14（詳見 `reports/margin_mismatch_sample_2026-11-29.md`）。
+  **真值口徑（剔除該 11 場 141 匹）：finish_time 100.0%（13,369/13,370）、
+  margin 98.4%（13,157/13,370）；該 11 場 margin 全空、finish_time 不可用於速度研究。**
   報表：`reports/missing_fields_2026-11-28.md`、`reports/results_quality_2026-11-29.md`。
   `finish_time_margin`／`speed_engine` 維持 off；補值不入任何權重或預測。
 - 賽前 smoke（2026-11-29，生產 alias `horse-ai-live.vercel.app`／commit 0b752f9）：
-  11 個 race pill、R1 14 匹；點東方魅影／君達得兩次開合，drawer 市場動態卡正常
-  （已收集 1 個時點），無 Application error、console／page error 0；檢查後無殘留
-  headless 進程。Bash Playwright 受分類器限制，改用 in-app browser 執行；
-  腳本 `scripts/prod_smoke.py`、證據 `reports/prod_smoke_2026-11-29.json`。
+  11 個 race pill、R1 14 匹；點東方魅影／君達得兩次開合，drawer 市場動態卡正常，
+  無 Application error、console／page error 0；檢查後無殘留 headless 進程。
+  DOM 文字證據（10:10 重開兩個 drawer、evaluate_script 抽取）：
+  東方魅影 `horse_id=K028`／`ST-20261129-01`：「落飛 -6.0%｜已收集 2 個時點｜開盤 5.0 → 最新 4.7」；
+  君達得 `horse_id=H392`／`ST-20261129-01`：「回飛 +23.1%｜已收集 2 個時點｜開盤 5.2 → 最新 6.4」；
+  同一頁 87 條 console 全部 level=log、0 warning／error。截圖仍不可得（viewport 隱藏），
+  已如實標示；證據 `reports/prod_smoke_2026-11-29.json`。Bash Playwright 受分類器限制，
+  改用 in-app browser 執行；腳本 `scripts/prod_smoke.py`。
 - 線 2-B 實測（2026-11-28，唯讀）：補全後 1,088 場 going 99.9%（唯一缺口＝官方取消
   ST-20261114-06）、track_course 100%；9 種 going，非好地 25.2%（274 場）。
   分桶：好地 813、好地至快地 229、草地黏地 11、好地至黏地 9、軟地 8、濕慢地 7、
@@ -109,4 +115,11 @@
   該日排除於 speed research，待獨立 re-import。報表：`reports/margin_mismatch_sample_2026-11-29.md`。
 - 2026-11-29：賽前 prod smoke 通過（drawer 零白屏、console 零 error、無殘留進程）；
   R12 結案措辭同步 FLAGS／RISKS（時間外不成立、維持 off、日後 ≥50 場再獨立 A/B）。
+- 2026-11-29：P0–P2 補漏 A／B／C —（A）prod smoke 補 DOM 文字證據
+  （K028 東方魅影、H392 君達得，同屬 ST-20261129-01；87 條 console 全 level=log、
+  0 error），截圖仍不可得，報表維持「DOM 代替截圖」標示；（B）tick Phase 4 改為每個
+  tick 檢查、賽後漏跑自動補（含跨日補前一晚），`snapshot_postrace_check.last_run`
+  heartbeat 30 分鐘節流，05:00 日報新增「昨日 Phase 4 已／未執行」；
+  （C）`results_quality_report.py` 分拆原始／真值 margin、自動列出 ST-20261019
+  11 場佔位場次，重抓清單寫入 runbook。
 - 相關文件：`reports/phase1_freeze_2026-11-28.md`、`FLAGS.md`、`reports/honest_vs_current_v586.md`。

@@ -117,6 +117,63 @@ def test_build_speed_baseline_groups_and_sufficiency():
     assert hv['sufficient'] is False
 
 
+def test_placeholder_race_margin_split_from_true_margin():
+    races = [_race('R14', date='2026-10-19'), _race('OK', date='2026-11-01')]
+    runners = [_runner('R14', i, i, 68.0 + i, float(i)) for i in range(1, 7)]
+    runners += [
+        _runner('OK', 1, 1, 69.5, 0.0),
+        _runner('OK', 2, 2, 70.0, 0.5),
+        _runner('OK', 3, 4, 70.4, 1.0),
+        _runner('OK', 4, 3, 71.0, 2.0),
+    ]
+    quality = R.build_quality(races, runners)
+
+    assert [p['race_id'] for p in quality['placeholder_races']] == ['R14']
+    assert quality['placeholder_margins'] == 6
+    assert quality['overall']['margin'] == 10
+    assert quality['overall_true']['margin'] == 4
+    assert quality['overall_true']['margin_rate'] == 1.0
+    assert quality['runners_true'] == 4
+    assert '2026-10' not in quality['by_month']
+    assert quality['placeholder_races'][0]['race_date'] == '2026-10-19'
+    assert any('名次佔位' in reason for reason in quality['reasons'])
+
+
+def test_placeholder_detection_needs_six_runners_and_a_full_mismatch():
+    races = [_race('P5'), _race('P6'), _race('Q6')]
+    runners = [_runner('P5', i, i, 70.0, 0.0) for i in range(1, 6)]
+    runners += [_runner('P6', i, i, 70.0, 0.0) for i in range(1, 7)]
+    q = [_runner('Q6', i, i, 70.0, 0.0) for i in range(1, 7)]
+    q[4] = _runner('Q6', 5, 6, 70.0, 0.0)
+    q[5] = _runner('Q6', 6, 5, 70.0, 0.0)
+    runners += q
+
+    quality = R.build_quality(races, runners)
+    assert [p['race_id'] for p in quality['placeholder_races']] == ['P6']
+    assert quality['runners_true'] == 11
+
+
+def test_render_markdown_lists_placeholder_races_and_true_coverage():
+    races = [_race('ST-20261019-01', date='2026-10-19')]
+    runners = [_runner('ST-20261019-01', i, i, 68.0 + i, float(i))
+               for i in range(1, 7)]
+    quality = R.build_quality(races, runners)
+    markdown = R.render_markdown(quality, [], '2026-11-28')
+
+    assert '## 名次佔位場次（margin 非真實）' in markdown
+    assert 'ST-20261019-01' in markdown
+    assert '真值覆蓋（已剔除 1 場名次佔位）' in markdown
+    assert 'docs/RUNBOOK_DATA_RETRY.md' in markdown
+
+
+def test_render_markdown_says_none_when_no_placeholder():
+    races = [_race('A')]
+    runners = [_runner('A', 1, 1, 69.5, 0.0), _runner('A', 2, 2, 70.0, 0.5)]
+    quality = R.build_quality(races, runners)
+    markdown = R.render_markdown(quality, [], '2026-11-28')
+    assert '未發現 finish_position 與 horse_no 完全一致的場次' in markdown
+
+
 def test_render_markdown_contains_required_sections(tmp_path):
     races = [_race('A')]
     runners = [

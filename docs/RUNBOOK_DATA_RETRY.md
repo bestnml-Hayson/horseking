@@ -30,3 +30,34 @@ python scripts/backfill_missing_fields.py
 - 每個請求之間有 1–2 秒 sleep；不要同時開多個實例。
 - 賽日開跑前 30 分鐘內不要跑（避免與 RaceTick 爭網絡）。
 - DB 寫入直接生效，不需 commit；只需 commit 腳本／報表／文件變更。
+
+## R14：ST-20261019 待重新匯入清單
+
+該日 11 場的 `finish_position` 全部等於 `horse_no`（DB 冠軍永遠 1 號），屬 importer
+佔位值而非真實名次；141 匹完成馬的 `margin` 全空，`finish_time` 亦不可用於速度研究。
+`backfill_missing_fields.py` 的位置一致性閘門會判 mismatch，**不要**用它強填。
+
+| 場次 | race_id |
+|---|---|
+| R1 | ST-20261019-01 |
+| R2 | ST-20261019-02 |
+| R3 | ST-20261019-03 |
+| R4 | ST-20261019-04 |
+| R5 | ST-20261019-05 |
+| R6 | ST-20261019-06 |
+| R7 | ST-20261019-07 |
+| R8 | ST-20261019-08 |
+| R9 | ST-20261019-09 |
+| R10 | ST-20261019-10 |
+| R11 | ST-20261019-11 |
+
+重匯要求：
+
+1. 以官方賽果頁逐場核對名次、完成時間、頭馬距離（R1/R4/R8/R11 官方冠軍分別為
+   6/14/7/8 號，與 DB 的 1 號不符，可直接用作驗證樣本）。
+2. 匯入後每場必須 `finish_position != horse_no` 全集，並通過位置一致性驗證。
+3. 跑 `python scripts/results_quality_report.py`，確認「名次佔位場次」一節變空、
+   真值 margin 覆蓋回升、締速基準不含該日舊值。
+4. 在 `RISKS.md` R14 記錄驗證場次與日期後才可把 R14 關閉。
+
+若官方頁面不可得，維持排除於 speed research，不得以估算值填補。

@@ -29,6 +29,7 @@ from results_fields import (
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPORT_ID = 'results_quality_report'
+PLACEHOLDER_MIN_RUNNERS = 6
 
 
 def _paginate(supabase, table, columns, order_col, extra=None):
@@ -68,6 +69,24 @@ def _group(race_meta, by_race, key_fn):
                                                          key=lambda kv: str(kv[0]))}
 
 
+def _is_placeholder_race(rows):
+    """finish_position == horse_no for every finisher (>=6) means the result
+    table was parsed in saddlecloth order — R14, ST-20261019. Margins in such
+    rows are not real beaten lengths and must not count as true margin."""
+    finished = [r for r in rows if r.get('finish_position')]
+    if len(finished) < PLACEHOLDER_MIN_RUNNERS:
+        return False
+    for row in finished:
+        pos, no = row.get('finish_position'), row.get('horse_no')
+        try:
+            if int(pos) != int(no):
+                return False
+        except (TypeError, ValueError):
+            if pos != no:
+                return False
+    return True
+
+
 def build_quality(races, runners):
     """Aggregate coverage and quality checks over finished runners."""
     race_meta = {r['race_id']: r for r in races}
@@ -76,7 +95,25 @@ def build_quality(races, runners):
         if row.get('finish_position'):
             by_race[row['race_id']].append(row)
     tracked_ids = [rid for rid in by_race if rid in race_meta]
+    placeholder_ids = [rid for rid in tracked_ids if _is_placeholder_race(by_race[rid])]
+    placeholder_set = set(placeholder_ids)
+    clean_ids = [rid for rid in tracked_ids if rid not in placeholder_set]
     finished = [row for rid in tracked_ids for row in by_race[rid]]
+    true_finished = [row for rid in clean_ids for row in by_race[rid]]
+    clean_by_race = {rid: by_race[rid] for rid in clean_ids}
+
+    placeholder_races = []
+    for rid in placeholder_ids:
+        meta = race_meta[rid]
+        rows = by_race[rid]
+        placeholder_races.append({
+            'race_id': rid,
+            'race_date': str(meta.get('race_date') or '')[:10],
+            'venue': meta.get('venue'),
+            'race_no': meta.get('race_no'),
+            'runners': len(rows),
+            'margins': sum(1 for r in rows if r.get('margin') is not None),
+        })
 
     issues = []
     for row in finished:
@@ -107,7 +144,7 @@ def build_quality(races, runners):
                                        'winner': winner['finish_time'],
                                        'fastest': min(times)})
 
-    monthly = _group(race_meta, by_race,
+    monthly = _group(race_meta, clean_by_race,
                      lambda m: str(m.get('race_date') or '')[:7] or 'UNK')
     low_months = [month for month, cov in monthly.items()
                   if cov['finish_time_rate'] < 0.5]
@@ -126,14 +163,28 @@ def build_quality(races, runners):
             any(name.startswith('第') for name in class_names):
         reasons.append('班次命名新舊並存（Class N vs 第N班）：Class N 屬舊資料，'
                        '新抓取統一寫第N班。')
+    if placeholder_races:
+        months = sorted({p['race_date'][:7] for p in placeholder_races if p['race_date']})
+        reasons.append('名次佔位（finish_position == horse_no）：'
+                       + ', '.join(months)
+                       + f' 共 {len(placeholder_races)} 場的 margin 並非真實馬位，'
+                         '已從真值覆蓋率剔除；需重新匯入，場次見 docs/RUNBOOK_DATA_RETRY.md。')
 
     return {
         'races': len(tracked_ids),
+        'clean_races': len(clean_ids),
         'runners': len(finished),
+        'runners_true': len(true_finished),
         'overall': _coverage(finished),
-        'by_venue': _group(race_meta, by_race, lambda m: m.get('venue') or 'UNK'),
-        'by_distance': _group(race_meta, by_race, lambda m: m.get('distance')),
-        'by_class': _group(race_meta, by_race, lambda m: m.get('class_level') or '未分類'),
+        'overall_true': _coverage(true_finished),
+        'placeholder_races': placeholder_races,
+        'placeholder_runners': len(finished) - len(true_finished),
+        'placeholder_margins': (_coverage(finished)['margin']
+                                - _coverage(true_finished)['margin']),
+        'by_venue': _group(race_meta, clean_by_race, lambda m: m.get('venue') or 'UNK'),
+        'by_distance': _group(race_meta, clean_by_race, lambda m: m.get('distance')),
+        'by_class': _group(race_meta, clean_by_race,
+                           lambda m: m.get('class_level') or '未分類'),
         'by_month': monthly,
         'issues': issues,
         'winner_margin_positive': winner_margin_positive,
@@ -194,16 +245,22 @@ def _pct(value):
 
 def render_markdown(quality, baseline, generated):
     overall = quality['overall']
+    true = quality['overall_true']
     lines = [
         f'# 賽果數據品質／覆蓋率／締速基準（{generated}）',
         '',
         '- 唯讀報表；finish_time（秒）與 margin（馬位）只作展示，不入任何權重。',
-        f'- 已完成賽事：{quality["races"]} 場；有完成名次的馬：{quality["runners"]} 匹。',
-        f'- 整體覆蓋：finish_time {_pct(overall["finish_time_rate"])}'
+        f'- 已完成賽事：{quality["races"]} 場（真值 {quality["clean_races"]} 場）；'
+        f'有完成名次的馬：{quality["runners"]} 匹（真值 {quality["runners_true"]} 匹）。',
+        f'- 原始覆蓋（含名次佔位）：finish_time {_pct(overall["finish_time_rate"])}'
         f'（{overall["finish_time"]}/{overall["runners"]}）、'
         f'margin {_pct(overall["margin_rate"])}（{overall["margin"]}/{overall["runners"]}）。',
+        f'- 真值覆蓋（已剔除 {len(quality["placeholder_races"])} 場名次佔位）：'
+        f'finish_time {_pct(true["finish_time_rate"])}'
+        f'（{true["finish_time"]}/{true["runners"]}）、'
+        f'margin {_pct(true["margin_rate"])}（{true["margin"]}/{true["runners"]}）。',
         '',
-        '## 覆蓋率：場地',
+        '## 覆蓋率：場地（真值，已剔除佔位場次）',
         '',
         '| venue | 馬數 | finish_time | 比率 | margin | 比率 |',
         '|---|---|---|---|---|---|',
@@ -214,7 +271,7 @@ def render_markdown(quality, baseline, generated):
                      f'| {_pct(cov["margin_rate"])} |')
     lines += [
         '',
-        '## 覆蓋率：途程',
+        '## 覆蓋率：途程（真值，已剔除佔位場次）',
         '',
         '| 距離 | 馬數 | finish_time | 比率 | margin | 比率 |',
         '|---|---|---|---|---|---|',
@@ -225,7 +282,7 @@ def render_markdown(quality, baseline, generated):
                      f'| {_pct(cov["margin_rate"])} |')
     lines += [
         '',
-        '## 覆蓋率：班次',
+        '## 覆蓋率：班次（真值，已剔除佔位場次）',
         '',
         '| 班次 | 馬數 | finish_time | 比率 | margin | 比率 |',
         '|---|---|---|---|---|---|',
@@ -236,7 +293,7 @@ def render_markdown(quality, baseline, generated):
                      f'| {_pct(cov["margin_rate"])} |')
     lines += [
         '',
-        '## 覆蓋率：月份（低覆蓋原因）',
+        '## 覆蓋率：月份（低覆蓋原因；真值，已剔除佔位場次）',
         '',
         '| 月份 | 馬數 | finish_time | 比率 | margin | 比率 |',
         '|---|---|---|---|---|---|',
@@ -261,6 +318,27 @@ def render_markdown(quality, baseline, generated):
                      f'{issue["field"]}={issue["value"]}')
     for race in quality['winner_not_fastest'][:10]:
         lines.append(f'  - {race["race_id"]} 頭馬 {race["winner"]}s > 最快 {race["fastest"]}s')
+    lines += [
+        '',
+        '## 名次佔位場次（margin 非真實）',
+        '',
+    ]
+    if quality['placeholder_races']:
+        lines += [
+            '判定：≥6 匹完成馬且每匹 `finish_position == horse_no`（R14／ST-20261019 屬此類）。'
+            '這些行只反映名次欄錯位，其 margin 並非真實馬位，已全部剔除出上方真值覆蓋；'
+            '重新匯入前，任何引用「~98% margin 覆蓋」的分析都要先扣除此組。',
+            '',
+            '| race_id | 日期 | 場地 | 場次 | 馬數 | 有 margin 行數 |',
+            '|---|---|---|---|---|---|',
+        ]
+        for p in quality['placeholder_races']:
+            lines.append(f"| {p['race_id']} | {p['race_date'] or '—'} "
+                         f"| {p['venue'] or '—'} | {p['race_no'] or '—'} "
+                         f"| {p['runners']} | {p['margins']} |")
+        lines += ['', '- 重抓清單：`docs/RUNBOOK_DATA_RETRY.md`。']
+    else:
+        lines.append('- 未發現 finish_position 與 horse_no 完全一致的場次。')
     lines += [
         '',
         '## 締速基準（同場同程同場地；只作展示，未入權重）',
@@ -318,6 +396,10 @@ def generate(supabase=None, date=None, out=None, baseline_out=None, min_races=5)
                 'runners': quality['runners'],
                 'finish_time_rate': round(quality['overall']['finish_time_rate'], 4),
                 'margin_rate': round(quality['overall']['margin_rate'], 4),
+                'finish_time_rate_true': round(quality['overall_true']['finish_time_rate'], 4),
+                'margin_rate_true': round(quality['overall_true']['margin_rate'], 4),
+                'placeholder_races': len(quality['placeholder_races']),
+                'placeholder_runners': quality['placeholder_runners'],
                 'baseline_groups': len(baseline),
                 'insufficient_groups': sum(1 for g in baseline if not g['sufficient']),
                 'updated_at': datetime.now(HKT).isoformat(),
@@ -337,6 +419,9 @@ def main():
         date=args.date, min_races=args.min_races)
     print(f"[ResultsQuality] {quality['races']} races, {quality['runners']} runners, "
           f"finish_time {quality['overall']['finish_time_rate'] * 100:.1f}%, "
+          f"margin raw {quality['overall']['margin_rate'] * 100:.1f}% / "
+          f"true {quality['overall_true']['margin_rate'] * 100:.1f}% "
+          f"({len(quality['placeholder_races'])} placeholder races), "
           f"baseline groups {len(baseline)} -> {out} | {baseline_out}")
 
 
