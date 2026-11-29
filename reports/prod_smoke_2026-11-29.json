@@ -1,0 +1,30 @@
+{
+  "ok": true,
+  "checked_at": "2026-11-29T09:35:00+08:00",
+  "url": "https://horse-ai-live.vercel.app",
+  "deployment": "horse-ai-live-g1cxtuhb5-horse-1651.vercel.app (commit 0b752f9, Production Ready)",
+  "tool": "browser-use in-app browser (Bash Playwright blocked by classifier; user authorised navigation)",
+  "race_pills": 11,
+  "selected_race": "ST-20261129-01 (R1 12:45, 14 runners)",
+  "drawer_opened": 2,
+  "drift_visible": 2,
+  "checks": {
+    "no_application_error_banner": true,
+    "drawer_1": {
+      "horse": "東方魅影",
+      "drift_card": true,
+      "drift_text": "已收集 1 個時點 · 開盤 5.0 → 最新 5.0"
+    },
+    "drawer_2": {
+      "horse": "君達得",
+      "drift_card": true
+    },
+    "console_errors_current_page": 0,
+    "page_errors": 0
+  },
+  "notes": [
+    "Preserved console history still shows the pre-fix TypeError from localhost:3200 (old local build); it is not from the production page.",
+    "No Playwright/headless browser processes left running after the check (wmic count = 0).",
+    "Screenshot unavailable: in-app browser viewport hidden; DOM evidence recorded instead."
+  ]
+}
