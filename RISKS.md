@@ -163,7 +163,9 @@
   （D）push `8cfb546` 後 CI run `46335373852` success。Task Scheduler Operational log
   系統鎖死（管理員執行 `wevtutil sl ... /e:true` 仍 Access is denied）→ 列為 **Known Gap**，
   排障依賴日報＋`LastTaskResult`，不再嘗試。powercfg Limited 手動測試
-  （管理員 PowerShell，`standby-timeout-ac 0`→還原）已由用戶執行，測試後 AC 現值
-  回復 standby=30 分鐘／hibernate=180 分鐘；具體輸出結果待用戶回報後記入。
-  首次真正 arm 賽日前一晚核對日報 `state`／`last_error`。
+  （管理員 PowerShell，`standby-timeout-ac 0`→還原）已由用戶執行：**成功**，無
+  Access denied；測試後 AC 現值回復 standby=30 分鐘／hibernate=180 分鐘。此結果只
+  證明管理員 PowerShell 可改電源設定，Task 以 Limited 執行時是否同樣可改，仍待首次
+  真正 arm 賽日前一晚核對日報 `state`／`last_error`（若被拒會 arm_failed＋標紅，
+  不會靜默）。
 - 相關文件：`reports/phase1_freeze_2026-11-28.md`、`FLAGS.md`、`reports/honest_vs_current_v586.md`。
