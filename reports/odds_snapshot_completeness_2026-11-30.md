@@ -1,7 +1,7 @@
 # 賽前賠率快照完整度報表（2026-11-30）
 
 - 昨日（2026-11-29）賽後 Phase 4：**已執行**（outcome=done，last_run=2026-11-30T08:37）。
-- 本地 tick 心跳：昨日（2026-11-29）無心跳紀錄（`tick_health` 只在 tick 啟動後寫入）→ 以 Task Scheduler `LastTaskResult` 核對；今日 last_tick_finished=2026-11-30T09:44，outcome=ok。
+- 本地 tick 心跳：昨日（2026-11-29）無心跳紀錄（`tick_health` 只在 tick 啟動後寫入）→ 以 Task Scheduler `LastTaskResult` 核對；今日 last_tick_finished=2026-11-30T15:01，outcome=ok。
 - 電源 arm：今晚 armed=no，今日有 races=no，明日（2026-12-01）有 races=no，tick 未曾 arm（state 無紀錄）。
 - 資料來源：`pipeline_status`（表未建立時為 `pipeline_status.odds_snapshots` fallback）
 - 完整賽事：**0/50**（已追蹤 11 場；四 bucket 齊全才計入）

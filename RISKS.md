@@ -140,8 +140,9 @@
   新增 `pipeline_status.tick_health`（N=3；`last_tick_started/finished`、`outcome`、
   `failures`、`duration`、`consecutive_failures`、`last_error`、`gap_minutes`，
   賽日窗內另存 `max_gap_minutes`），連續 3 次失敗或窗內斷檔 >2× 間隔 → 05:00 日報標紅；
-  Task Scheduler Operational log 仍未開啟（`wevtutil sl ... /e:true` 非 admin 被拒，
-  待管理員執行）。模型輸出／權重／flag 零改動。
+  Task Scheduler Operational log 無法開啟（`wevtutil sl ... /e:true` 即使管理員亦
+  Access is denied，系統鎖死）→ 列為 **Known Gap**：排障依賴 05:00 日報標紅＋
+  Task Scheduler `LastTaskResult` 互補，不再嘗試開啟。模型輸出／權重／flag 零改動。
 - 2026-11-30：tick 電源 arm／本地日報／6 分鐘 shadow（模型零改動）—（A）電源 arm：
   賽日前一晚 22:00–23:59 偵測到「明日有 races」即保存 AC standby/hibernate 原值並設 0，
   `restore_at=尾場 +2h 或最遲 23:30`，到期／跨日還原；失敗保持 `armed` 待下個 tick 重試，
@@ -149,14 +150,20 @@
   賽事未 arm 會標紅。已知風險：Task 以 Limited 權限執行，`powercfg -change` 可能被拒
   （state=arm_failed、日報標紅，不會靜默）；本輪無人手改任何電源設定。
   （B）本地 05:00 日報：`scripts/daily_report_local.py`＋`.bat`，log 寫
-  `logs/daily_report.log`、失敗 traceback＋非零 exit；手動 smoke 成功（11 場、0/50、
-  四行頭部齊）。Task Scheduler `HorseAI-DailyReport` 登記被權限層攔下，待用戶執行
-  `Register-ScheduledTask` 指令（見 runbook／回覆），未登記前不保證 05:00 自動跑。
+  `logs/daily_report.log`、失敗 traceback＋非零 exit；`Register-ScheduledTask` 指令
+  先前被權限層攔下，已由管理員手動登記並即場測試：Task `HorseAI-DailyReport`，
+  State=Ready、LastTaskResult=0、StartWhenAvailable=True、
+  DisallowStartIfOnBatteries=False、NextRunTime=2026-12-01 05:00；測試於 15:10:59
+  跑出 11 場、0/50、2.6s，寫入 `logs/daily_report.log` 與
+  `reports/odds_snapshot_completeness_2026-11-30.md`。機器睡眠時靠
+  StartWhenAvailable 補跑，睡眠跨過 05:00 則順延至喚醒後補跑。
   （C）`exp_close_special_capture` 預設 off（shadow）：tick_gate 每 tick 記
   `pipeline_status.close_capture.shadow`，≤6 分鐘每場最多一次、不受 20 分鐘節流；
   flag on 才強制捕捉並寫 `captured`，開前先觀察 1–2 個賽日 rate limit。
   （D）push `8cfb546` 後 CI run `46335373852` success。Task Scheduler Operational log
-  仍待管理員開啟。powercfg Limited 手動測試（`standby-timeout-ac 0`→還原）被工具權限層
-  攔下（非 OS 拒絕），本輪未能以同用戶實測；待用戶手動執行，首次真正 arm 賽日前一晚
-  核對日報 `state`／`last_error`。
+  系統鎖死（管理員執行 `wevtutil sl ... /e:true` 仍 Access is denied）→ 列為 **Known Gap**，
+  排障依賴日報＋`LastTaskResult`，不再嘗試。powercfg Limited 手動測試
+  （管理員 PowerShell，`standby-timeout-ac 0`→還原）已由用戶執行，測試後 AC 現值
+  回復 standby=30 分鐘／hibernate=180 分鐘；具體輸出結果待用戶回報後記入。
+  首次真正 arm 賽日前一晚核對日報 `state`／`last_error`。
 - 相關文件：`reports/phase1_freeze_2026-11-28.md`、`FLAGS.md`、`reports/honest_vs_current_v586.md`。
