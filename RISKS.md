@@ -134,4 +134,12 @@
   heartbeat 30 分鐘節流，05:00 日報新增「昨日 Phase 4 已／未執行」；
   （C）`results_quality_report.py` 分拆原始／真值 margin、自動列出 ST-20261019
   11 場佔位場次，重抓清單寫入 runbook。
+- 2026-11-30：tick 可靠性（已批准項目）— `StartWhenAvailable=True` 已寫入並讀回確認
+  （trigger／action 不變；WakeToRun 維持 False，待決策）；tick 執行期間
+  `SetThreadExecutionState(ES_SYSTEM_REQUIRED|ES_CONTINUOUS)`，finally 還原；
+  新增 `pipeline_status.tick_health`（N=3；`last_tick_started/finished`、`outcome`、
+  `failures`、`duration`、`consecutive_failures`、`last_error`、`gap_minutes`，
+  賽日窗內另存 `max_gap_minutes`），連續 3 次失敗或窗內斷檔 >2× 間隔 → 05:00 日報標紅；
+  Task Scheduler Operational log 仍未開啟（`wevtutil sl ... /e:true` 非 admin 被拒，
+  待管理員執行）。模型輸出／權重／flag 零改動。
 - 相關文件：`reports/phase1_freeze_2026-11-28.md`、`FLAGS.md`、`reports/honest_vs_current_v586.md`。

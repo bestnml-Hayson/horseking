@@ -36,6 +36,8 @@ IDEAL_WINDOW = {'open': (60, 180), '60m': (16, 60), '15m': (6, 15), 'close': (0,
 REPORT_ID = 'odds_snapshot_report'
 WEEKLY_ID = 'odds_snapshot_weekly_report'
 POSTRACE_ID = 'snapshot_postrace_check'
+TICK_HEALTH_ID = 'tick_health'
+TICK_INTERVAL_MIN = 15
 
 
 def field_band(size):
@@ -120,6 +122,71 @@ def load_postrace_status(supabase):
     except Exception as e:
         print(f'[SnapshotReport] WARN postrace status unreadable: {e}')
         return {}
+
+
+def load_tick_health(supabase):
+    try:
+        resp = retry_supabase(
+            lambda: supabase.table('pipeline_status').select('status_json')
+            .eq('id', TICK_HEALTH_ID).execute())
+        rows = resp.data or []
+        return dict(rows[0].get('status_json') or {}) if rows else {}
+    except Exception as e:
+        print(f'[SnapshotReport] WARN tick health unreadable: {e}')
+        return {}
+
+
+def tick_health_summary(status, generated, interval_min=TICK_INTERVAL_MIN):
+    """Yesterday's local tick heartbeat; red on >=3 failures or gap > 2x interval."""
+    prev = _previous_day(generated)
+    status = status or {}
+    info = {'date': prev, 'record': bool(status), 'alert': False, 'line': ''}
+    if not status:
+        info['line'] = ('本地 tick 心跳：**無 `tick_health` 紀錄**'
+                        '（Task 從未啟動或未寫入）→ 以 Task Scheduler '
+                        '`LastTaskResult` 核對。')
+        return info
+    if status.get('day') == prev:
+        gap = status.get('max_gap_minutes')
+        matched = True
+    elif status.get('last_day') == prev:
+        gap = status.get('last_day_max_gap_minutes')
+        matched = True
+    else:
+        gap = None
+        matched = False
+    info['yesterday'] = matched
+    if not matched:
+        info['line'] = (f'本地 tick 心跳：昨日（{prev}）無心跳紀錄'
+                        f'（`tick_health` 只在 tick 啟動後寫入）→ 以 Task Scheduler '
+                        f'`LastTaskResult` 核對；今日 '
+                        f"last_tick_finished={_last_run_label(status.get('last_tick_finished'))}，"
+                        f"outcome={status.get('outcome') or '未知'}。")
+        return info
+    consecutive = status.get('consecutive_failures') or 0
+    reds = []
+    if consecutive >= 3:
+        reds.append(f'連續失敗 {consecutive} 次（≥3）')
+    if gap is not None and gap > 2 * interval_min:
+        reds.append(f'賽日心跳斷檔 {gap:.0f} 分鐘（>2×{interval_min}）')
+    info['alert'] = bool(reds)
+    info['gap_minutes'] = gap
+    duration = status.get('duration')
+    pieces = [
+        f"last_tick_finished={_last_run_label(status.get('last_tick_finished'))}",
+        f"outcome={status.get('outcome') or '未知'}",
+        f"duration={'n/a' if duration is None else f'{duration:.0f}'}s",
+        f"consecutive_failures={consecutive}",
+        f"gap={'n/a' if gap is None else f'{gap:.0f}'} 分鐘",
+    ]
+    if status.get('last_error'):
+        pieces.append(f"last_error={status['last_error']}")
+    if info['alert']:
+        info['line'] = ('本地 tick 心跳：**標紅 — ' + '；'.join(reds)
+                        + '**（' + '，'.join(pieces) + '）。')
+    else:
+        info['line'] = '本地 tick 心跳：正常（' + '，'.join(pieces) + '）。'
+    return info
 
 
 def _prev_day_has_races(supabase, generated):
@@ -288,13 +355,15 @@ def _offset_cell(offset):
     return f'{avg:.0f}/{mx:.0f}'
 
 
-def render_markdown(report, progress, store, generated, postrace=None):
+def render_markdown(report, progress, store, generated, postrace=None, tick_health=None):
     lines = [
         f'# 賽前賠率快照完整度報表（{generated}）',
         '',
     ]
     if postrace:
         lines.append(f'- {postrace}')
+    if tick_health:
+        lines.append(f'- {tick_health}')
     lines += [
         f'- 資料來源：`{store}`（表未建立時為 `pipeline_status.odds_snapshots` fallback）',
         f'- 完整賽事：**{progress["complete_pre_race_races"]}/{progress["target"]}**'
@@ -527,8 +596,10 @@ def generate_report(supabase=None, date=None, out=None):
     report, progress, store = load_report_inputs(supabase)
     postrace = postrace_summary(load_postrace_status(supabase), generated,
                                 had_races=_prev_day_has_races(supabase, generated))
+    tick = tick_health_summary(load_tick_health(supabase), generated)
     markdown = render_markdown(report, progress, store, generated,
-                               postrace=postrace['line'])
+                               postrace=postrace['line'],
+                               tick_health=tick['line'])
     out = out or os.path.join(
         ROOT, 'reports', f'odds_snapshot_completeness_{generated}.md')
     _write(out, markdown)
@@ -544,6 +615,9 @@ def generate_report(supabase=None, date=None, out=None):
         'fallback_json_bytes': progress.get('fallback_json_bytes'),
         'postrace_yesterday': {k: postrace[k] for k in
                                ('date', 'ran', 'attempted_date', 'last_run')},
+        'tick_health': {'date': tick['date'], 'record': tick['record'],
+                        'alert': tick['alert'],
+                        'gap_minutes': tick.get('gap_minutes')},
     })
     return out, report, progress
 

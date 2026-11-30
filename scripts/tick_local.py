@@ -25,10 +25,13 @@ if sys.stdout is None:  # running under pythonw.exe from Task Scheduler
 sys.path.insert(0, os.path.dirname(__file__))
 
 import auto_pilot  # wraps stdout as utf-8; must happen before the tee below
+import tick_health
 from datetime import datetime
 
 LOG_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'logs', 'tick_local.log'))
 MAX_LOG_BYTES = 512 * 1024
+
+_phase_errors = []
 
 
 class Tee:
@@ -65,7 +68,9 @@ def run_phase(name: str, fn) -> bool:
         fn()
         return True
     except Exception as e:
-        print(f"[ERROR] {name}: {e}")
+        message = f'{name}: {e}'
+        print(f"[ERROR] {message}")
+        _phase_errors.append(message)
         return False
 
 
@@ -86,67 +91,79 @@ def tick(dry_run: bool = False) -> int:
 
     supabase = get_supabase()
     failures = 0
+    window = tick_health.race_window(supabase, today)
+    previous_health = tick_health.begin(supabase, now, window, dry_run=dry_run)
 
-    if d['discover']:
-        def _discover():
-            upcoming = auto_pilot.discover_upcoming_race_days(lookahead_days=7)
-            scraped = auto_pilot.scrape_new_race_days(supabase, upcoming, dry_run=dry_run)
-            print(f"  [Discover] {len(upcoming)} race days checked, {scraped} scraped")
-            if not dry_run:
-                tick_gate.mark_discovery_attempt(today)
+    try:
+        if d['discover']:
+            def _discover():
+                upcoming = auto_pilot.discover_upcoming_race_days(lookahead_days=7)
+                scraped = auto_pilot.scrape_new_race_days(supabase, upcoming, dry_run=dry_run)
+                print(f"  [Discover] {len(upcoming)} race days checked, {scraped} scraped")
+                if not dry_run:
+                    tick_gate.mark_discovery_attempt(today)
 
-        failures += not run_phase('Phase 1: discover race days', _discover)
+            failures += not run_phase('Phase 1: discover race days', _discover)
 
-    if d['odds']:
-        failures += not run_phase(
-            'Phase 1.5: inject live odds',
-            lambda: auto_pilot.inject_odds_for_upcoming_races(supabase, dry_run=dry_run))
+        if d['odds']:
+            failures += not run_phase(
+                'Phase 1.5: inject live odds',
+                lambda: auto_pilot.inject_odds_for_upcoming_races(supabase, dry_run=dry_run))
 
-    if d['archive']:
-        def _archive():
-            unfinished = auto_pilot.find_unfinished_past_races(supabase)
-            archived, reviewed = auto_pilot.archive_past_races(supabase, unfinished, dry_run=dry_run)
-            print(f"  [Archive] {archived} races archived, {reviewed} AI reviews")
-            if d['stale_wait'] and not dry_run:
-                tick_gate.mark_attempt(tick_gate.STALE_MARKER_ID, today)
+        if d['archive']:
+            def _archive():
+                unfinished = auto_pilot.find_unfinished_past_races(supabase)
+                archived, reviewed = auto_pilot.archive_past_races(supabase, unfinished, dry_run=dry_run)
+                print(f"  [Archive] {archived} races archived, {reviewed} AI reviews")
+                if d['stale_wait'] and not dry_run:
+                    tick_gate.mark_attempt(tick_gate.STALE_MARKER_ID, today)
 
-        failures += not run_phase('Phase 2: archive results + AI review', _archive)
+            failures += not run_phase('Phase 2: archive results + AI review', _archive)
 
-    if d['integrity_work']:
-        def _integrity():
-            import backfill_results
-            from playwright.sync_api import sync_playwright
-            recovered = 0
-            with sync_playwright() as p:
-                browser, page = backfill_results.open_page(p)
-                for m in d['integrity']:
-                    nos = m['races'] or backfill_results.broken_race_nos(
-                        supabase, m['race_date'], m['venue'])
-                    if not nos:
-                        print(f"  {m['race_date']} {m['venue']}: already complete")
-                        continue
-                    recovered += backfill_results.refill_meeting(
-                        supabase, page, m['race_date'], m['venue'], nos)
-                browser.close()
-            print(f"  [Integrity] {recovered} runner rows recovered")
-            if not dry_run:
-                # One attempt per calendar day, whatever the outcome — a card HKJC
-                # has stopped publishing would otherwise be re-scraped every 15 min.
-                tick_gate.mark_attempt(tick_gate.INTEGRITY_MARKER_ID, today)
+        if d['integrity_work']:
+            def _integrity():
+                import backfill_results
+                from playwright.sync_api import sync_playwright
+                recovered = 0
+                with sync_playwright() as p:
+                    browser, page = backfill_results.open_page(p)
+                    for m in d['integrity']:
+                        nos = m['races'] or backfill_results.broken_race_nos(
+                            supabase, m['race_date'], m['venue'])
+                        if not nos:
+                            print(f"  {m['race_date']} {m['venue']}: already complete")
+                            continue
+                        recovered += backfill_results.refill_meeting(
+                            supabase, page, m['race_date'], m['venue'], nos)
+                    browser.close()
+                print(f"  [Integrity] {recovered} runner rows recovered")
+                if not dry_run:
+                    # One attempt per calendar day, whatever the outcome — a card HKJC
+                    # has stopped publishing would otherwise be re-scraped every 15 min.
+                    tick_gate.mark_attempt(tick_gate.INTEGRITY_MARKER_ID, today)
 
-        failures += not run_phase('Phase 3: refill purged runner rows', _integrity)
+            failures += not run_phase('Phase 3: refill purged runner rows', _integrity)
 
-    # Runs on every tick, idle ones included. The check itself only writes once
-    # the last race is 60 min past the off and is idempotent, so a tick that
-    # starts after the window closed catches up without anyone typing --force.
-    def _postrace():
-        import snapshot_postrace_check as P
-        outcome = P.run_for_today(supabase, dry_run=dry_run)
-        print(f"  [PostRace] snapshot completeness: {outcome}")
+        # Runs on every tick, idle ones included. The check itself only writes once
+        # the last race is 60 min past the off and is idempotent, so a tick that
+        # starts after the window closed catches up without anyone typing --force.
+        def _postrace():
+            import snapshot_postrace_check as P
+            outcome = P.run_for_today(supabase, dry_run=dry_run)
+            print(f"  [PostRace] snapshot completeness: {outcome}")
 
-    failures += not run_phase('Phase 4: post-race snapshot completeness', _postrace)
+        failures += not run_phase('Phase 4: post-race snapshot completeness', _postrace)
 
-    return 1 if failures else 0
+        return 1 if failures else 0
+    except Exception as e:
+        failures += 1
+        _phase_errors.append(f'unhandled: {e}')
+        raise
+    finally:
+        tick_health.finish(
+            supabase, previous_health, now, tick_gate.clock_now(), failures,
+            last_error=_phase_errors[-1] if _phase_errors else None,
+            window=window, dry_run=dry_run)
 
 
 def main() -> int:
@@ -156,9 +173,11 @@ def main() -> int:
 
     sys.stdout = Tee(sys.stdout, open_log())
     start = datetime.now()
+    held = tick_health.hold_awake()
     try:
         return tick(dry_run=args.dry_run)
     finally:
+        tick_health.release_awake(held)
         print(f"[TICK] elapsed {(datetime.now() - start).total_seconds():.1f}s\n")
         sys.stdout.flush()
 

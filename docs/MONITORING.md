@@ -41,6 +41,17 @@ python scripts/odds_snapshots.py
   會在下一個 tick 自動補，包括跨日補前一晚，毋須人手 `--force`；
 - 每次未結算 tick 會更新 `last_run` heartbeat（30 分鐘節流），但不動 `attempted_date`。
 
+日報另有固定一行本地 tick 心跳（來源 `pipeline_status.id='tick_health'`）：
+
+- 每次 tick 開始寫 `outcome='running'`＋`last_tick_started`，結束寫
+  `last_tick_finished`、`outcome`、`failures`、`duration`、`consecutive_failures`、
+  `last_error`、`gap_minutes`；
+- 賽日窗內（首場 −4h 至尾場 +2h）另記 `max_gap_minutes`；跨日保留
+  `last_day_max_gap_minutes` 供日報回看；
+- **標紅規則**：連續 3 次失敗，或賽日窗內斷檔 >2×15 分鐘；
+- task 完全未啟動時不會有紀錄，日報會標「無 `tick_health` 紀錄」，
+  需以 Task Scheduler `LastTaskResult` 互補核對。
+
 ## 2. 每週快照完整性週報（自動／手動）
 
 ```bash
