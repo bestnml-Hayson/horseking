@@ -114,7 +114,8 @@ def load_postrace_status(supabase):
             return {}
         status = dict(rows[0].get('status_json') or {})
         if rows[0].get('last_run'):
-            status.setdefault('last_run', rows[0]['last_run'])
+            # Upserts rewrite the row column; an embedded copy may be stale.
+            status['last_run'] = rows[0]['last_run']
         return status
     except Exception as e:
         print(f'[SnapshotReport] WARN postrace status unreadable: {e}')
@@ -137,7 +138,8 @@ def _prev_day_has_races(supabase, generated):
 
 
 def _last_run_label(last_run):
-    return str(last_run)[:16] if last_run else '無紀錄'
+    ts = parse_ts(last_run)
+    return ts.astimezone(HKT).strftime('%Y-%m-%dT%H:%M') if ts else '無紀錄'
 
 
 def postrace_summary(status, generated, had_races=None):
@@ -299,7 +301,8 @@ def render_markdown(report, progress, store, generated, postrace=None):
         f'（已追蹤 {progress["total_races"]} 場；四 bucket 齊全才計入）',
         '- 完整定義：open/60m/15m/close 四個 bucket 各至少一行有效賠率'
         '（odds > 1、available_at 可解析）；partial 一律不當完整。',
-        '- Bucket 邊界（距開跑）：open >60、60m 16–60、15m 6–15、close ≤5 分鐘；'
+        '- Bucket 邊界（距開跑）：open >60、60m 16–60、15m 6–15、close ≤5 分鐘'
+        '（分類容許 ±30 秒早觸發誤差，15.04 分鐘仍屬 15m）；'
         'bucket_offset_sec = 抓取時間落在名義 window 以外的秒數（平均/最大，open 以 60–180 為目標）。',
         '- 本報表唯讀，不會改動任何預測或預設。',
         '',

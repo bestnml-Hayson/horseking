@@ -198,7 +198,9 @@ def load_status(supabase):
             return {}
         status = dict(rows[0].get('status_json') or {})
         if rows[0].get('last_run'):
-            status.setdefault('last_run', rows[0]['last_run'])
+            # The row column is rewritten on every upsert; an embedded copy can be
+            # stale from a previous heartbeat, so the column always wins.
+            status['last_run'] = rows[0]['last_run']
         return status
     except Exception as exc:
         print(f'[WARN] postrace status unreadable: {exc}')
@@ -228,6 +230,7 @@ def write_heartbeat(supabase, now, date, outcome, base_status=None, min_gap_min=
         'heartbeat_outcome': outcome,
         'heartbeat_date': date,
     })
+    base.pop('last_run', None)
     retry_supabase(lambda: supabase.table('pipeline_status').upsert({
         'id': STATUS_ID,
         'last_run': now.isoformat(),
@@ -350,6 +353,7 @@ def persist(supabase, summary, path, base_status=None):
         'store': summary['store'],
         'report': os.path.basename(path) if path else None,
     })
+    status.pop('last_run', None)
     retry_supabase(lambda: supabase.table('pipeline_status').upsert({
         'id': STATUS_ID,
         'last_run': summary['generated_at'],

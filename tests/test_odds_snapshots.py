@@ -81,6 +81,35 @@ def test_snapshot_bucket_edges():
     assert O.snapshot_bucket(-3) == 'close'
 
 
+def test_snapshot_bucket_snaps_early_firing_ticks():
+    # 2026-11-29 stored 66 rows captured at 15.04 min as 60m, so no race ever
+    # got a 15m bucket. A 30-second snap keeps them in 15m without widening
+    # the four-bucket completeness rule.
+    assert O.snapshot_bucket(15.04) == '15m'
+    assert O.snapshot_bucket(15.49) == '15m'
+    assert O.snapshot_bucket(15.51) == '60m'
+    assert O.snapshot_bucket(60.04) == '60m'
+    assert O.snapshot_bucket(60.51) == 'open'
+    assert O.snapshot_bucket(5.04) == 'close'
+    assert O.snapshot_bucket(5.51) == '15m'
+
+
+def test_bucket_at_fixed_race_time_matches_tick_grid():
+    race = {'race_date': '2026-11-29', 'race_time': '12:45'}
+
+    def bucket_at(hour, minute, second=0):
+        now = datetime(2026, 11, 29, hour, minute, second, tzinfo=HKT)
+        return O.snapshot_bucket(O.minutes_to_post(race, now))
+
+    assert bucket_at(12, 29, 57) == '15m'    # 15.05 min — used to land in 60m
+    assert bucket_at(12, 29, 14) == '60m'    # 15.77 min — still 60m, needs denser ticks
+    assert bucket_at(12, 34, 57) == '15m'    # 10.05 min
+    assert bucket_at(12, 39, 57) == 'close'  # 5.05 min
+    assert bucket_at(12, 44, 57) == 'close'  # 0.05 min
+    assert bucket_at(11, 44, 57) == '60m'    # 60.05 min
+    assert bucket_at(11, 44, 0) == 'open'     # 61.00 min
+
+
 def test_minutes_to_post_uses_hkt_race_time():
     now = datetime(2026, 12, 2, 15, 0, tzinfo=HKT)
     race = {'race_date': '2026-12-02', 'race_time': '16:00'}

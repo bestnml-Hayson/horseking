@@ -56,6 +56,7 @@
 |---|---|---|---|
 | `odds_snapshots` 收集 | 每個 tick 寫入，`source='pre-race'` | 表未建立時寫 `pipeline_status.odds_snapshots`，保留 120 日 | `80cc424`、`2bf3460` |
 | 完整場次門檻 | `complete_pre_race_races = X/50` | 四個 bucket（open/60m/15m/close）齊＋odds > 1＋available_at 可解析才計；進度寫 `pipeline_status.odds_snapshot_progress` | `2bf3460` |
+| bucket 邊界容許度 | ±30 秒（0.5 分鐘） | tick 實際會早幾秒觸發（11-29 實測 15.04 分鐘），分類邊界吸附 ≤30 秒誤差（15.04→15m，不再誤判 60m）；完整定義不變、partial 仍不計入 50 場；歷史列不回溯改寫 | 未 commit |
 | 每日進度 log | tick＋每日 cleanup | `[Snapshot] complete_pre_race_races = X/50 ...`；格式見 `docs/MONITORING.md` | — |
 | 每日完整度報表 | 每日 05:00 HKT（daily cleanup） | `reports/odds_snapshot_completeness_<date>.md`；摘要寫 `pipeline_status.odds_snapshot_report` | — |
 | 每週完整度週報 | `odds_snapshot_report.py --weekly` | 缺 bucket 頻率、`bucket_offset_sec`、HV/ST 差異；長期缺 → 放寬定義（需記錄）或修 scraper | — |

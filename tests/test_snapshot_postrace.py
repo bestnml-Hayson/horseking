@@ -163,6 +163,24 @@ def test_run_for_today_backfills_yesterday_without_manual_force(monkeypatch):
     assert executed == ['2026-11-28']
 
 
+def test_run_for_today_backfills_yesterday_when_today_not_settled(monkeypatch):
+    executed = []
+    monkeypatch.setattr(P, 'load_status', lambda sb: {'attempted_date': '2026-11-27'})
+    monkeypatch.setattr(
+        P, 'load_races',
+        lambda sb, d: [_race(1, '20:00')] if d == '2026-11-29'
+        else [_race(finished=True, date=d)])
+    monkeypatch.setattr(
+        P, 'write_heartbeat', lambda *a, **k: None)
+    monkeypatch.setattr(
+        P, 'execute',
+        lambda sb, date, now, out_dir, dry_run=False, write=True,
+        races=None, base_status=None: executed.append(date))
+    now = datetime(2026, 11, 29, 12, 0, tzinfo=HKT)
+    assert P.run_for_today(object(), now=now) == 'not_settled;yesterday:done'
+    assert executed == ['2026-11-28']
+
+
 def test_run_for_today_runs_todays_check_when_settled(monkeypatch):
     executed = []
     monkeypatch.setattr(P, 'load_status', lambda sb: {'attempted_date': '2026-11-28'})
@@ -194,15 +212,47 @@ class _HeartbeatSB:
         return type('Resp', (), {'data': []})()
 
 
+class _StatusSB:
+    def __init__(self, row):
+        self.row = row
+
+    def table(self, name):
+        assert name == 'pipeline_status'
+        return self
+
+    def select(self, columns):
+        return self
+
+    def eq(self, column, value):
+        return self
+
+    def execute(self):
+        return type('Resp', (), {'data': [self.row]})()
+
+
+def test_load_status_prefers_row_last_run_over_stale_embedded_copy():
+    sb = _StatusSB({
+        'last_run': '2026-11-30T08:37:58+08:00',
+        'status_json': {'attempted_date': '2026-11-29',
+                        'last_run': '2026-11-29T02:14:00+08:00',
+                        'outcome': 'done'},
+    })
+    status = P.load_status(sb)
+    assert status['last_run'] == '2026-11-30T08:37:58+08:00'
+    assert status['attempted_date'] == '2026-11-29'
+
+
 def test_heartbeat_throttles_and_preserves_attempted_date():
     sb = _HeartbeatSB()
     now = datetime(2026, 11, 29, 12, 0, tzinfo=HKT)
     P.write_heartbeat(sb, now, '2026-11-29', 'not_settled',
-                      base_status={'attempted_date': '2026-11-28'},
+                      base_status={'attempted_date': '2026-11-28',
+                                   'last_run': '2026-11-29T02:14:00+08:00'},
                       min_gap_min=30)
     assert len(sb.rows) == 1
     assert sb.rows[0]['last_run'] == now.isoformat()
     status = sb.rows[0]['status_json']
+    assert 'last_run' not in status
     assert status['attempted_date'] == '2026-11-28'
     assert status['heartbeat_outcome'] == 'not_settled'
     assert status['last_checked'] == now.isoformat()
@@ -214,3 +264,17 @@ def test_heartbeat_throttles_and_preserves_attempted_date():
     overdue = {'last_checked': (now - timedelta(minutes=31)).isoformat()}
     P.write_heartbeat(sb, now, '2026-11-29', 'not_settled', base_status=overdue)
     assert len(sb.rows) == 2
+
+
+def test_persist_strips_embedded_last_run_and_sets_row_column():
+    sb = _HeartbeatSB()
+    summary = {'date': '2026-11-29', 'generated_at': '2026-11-30T08:37:58+08:00',
+               'store': 'pipeline_status', 'today': {'races': 11},
+               'counter': {'stored': 0}, 'store_totals': {'complete': 0, 'target': 50}}
+    P.persist(sb, summary, 'reports/snapshot_postrace_2026-11-29.md',
+              base_status={'attempted_date': '2026-11-28',
+                           'last_run': '2026-11-29T02:14:00+08:00'})
+    row = sb.rows[0]
+    assert row['last_run'] == '2026-11-30T08:37:58+08:00'
+    assert 'last_run' not in row['status_json']
+    assert row['status_json']['attempted_date'] == '2026-11-29'

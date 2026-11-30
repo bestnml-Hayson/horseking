@@ -100,6 +100,42 @@ def test_render_markdown_contains_gate_columns_and_reasons():
     assert 'partial 一律不當完整' in md
 
 
+class _StatusSB:
+    def __init__(self, row):
+        self.row = row
+
+    def table(self, name):
+        assert name == 'pipeline_status'
+        return self
+
+    def select(self, columns):
+        return self
+
+    def eq(self, column, value):
+        return self
+
+    def execute(self):
+        return type('Resp', (), {'data': [self.row]})()
+
+
+def test_load_postrace_status_prefers_row_last_run_over_stale_embedded_copy():
+    sb = _StatusSB({
+        'last_run': '2026-11-30T08:37:58+08:00',
+        'status_json': {'attempted_date': '2026-11-29',
+                        'last_run': '2026-11-29T02:14:00+08:00'},
+    })
+    status = R.load_postrace_status(sb)
+    assert status['last_run'] == '2026-11-30T08:37:58+08:00'
+    assert status['attempted_date'] == '2026-11-29'
+    line = R.postrace_summary(status, '2026-11-30', had_races=True)['line']
+    assert 'last_run=2026-11-30T08:37' in line
+
+    utc_line = R.postrace_summary(
+        {'attempted_date': '2026-11-29', 'last_run': '2026-11-30T00:37:58+00:00'},
+        '2026-11-30', had_races=True)['line']
+    assert 'last_run=2026-11-30T08:37' in utc_line
+
+
 def test_postrace_summary_reports_yesterday_phase4_status():
     ran = R.postrace_summary(
         {'attempted_date': '2026-11-28', 'outcome': 'done',

@@ -8,9 +8,12 @@ and semantics are identical, so a later migration can copy them across.
 
 Bucket edges, measured to post time:
   > 60m -> open, 16-60m -> 60m, 6-15m -> 15m, <= 5m -> close
-The unique (race_id, horse_id, snapshot_type, available_at) key keeps every
-distinct capture and drops only exact repeats, so a race is "complete" once all
-four buckets carry at least one price. Historical SP rows are never written as
+The scheduled tick can fire a few seconds early (11-29 captured 15.04 min, not
+16+), so edges carry a 30-second snap; without it every race landed in 60m and
+the 15m bucket was never filled. The unique
+(race_id, horse_id, snapshot_type, available_at) key keeps every distinct
+capture and drops only exact repeats, so a race is "complete" once all four
+buckets carry at least one price. Historical SP rows are never written as
 pre-race. The fallback store keeps 120 days so the 50-race gate can actually be
 reached before the migration lands.
 """
@@ -32,16 +35,20 @@ PROGRESS_ID = 'odds_snapshot_progress'
 KEEP_DAYS = 120
 TARGET_COMPLETE_RACES = 50
 BUCKETS = ('open', '60m', '15m', 'close')
+BUCKET_EDGE_TOLERANCE_MIN = 0.5  # tick fires up to ~30s early; 15.04 -> 15m
 _table_available = None
 
 
 def snapshot_bucket(minutes_to_post):
     """open / 60m / 15m / close from minutes remaining to the start."""
-    if minutes_to_post is None or minutes_to_post > 60:
+    if minutes_to_post is None:
         return 'open'
-    if minutes_to_post > 15:
+    edge = BUCKET_EDGE_TOLERANCE_MIN
+    if minutes_to_post > 60 + edge:
+        return 'open'
+    if minutes_to_post > 15 + edge:
         return '60m'
-    if minutes_to_post > 5:
+    if minutes_to_post > 5 + edge:
         return '15m'
     return 'close'
 
