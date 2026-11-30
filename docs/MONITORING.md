@@ -8,6 +8,9 @@
 
 觸發：每個 race-day tick（`scripts/auto_pilot.py`）與每日 05:00 HKT cleanup
 （`.github/workflows/daily_cleanup.yml` → `scripts/daily_cleanup.py`）。
+本地另於 05:00 HKT 跑 `scripts/daily_report_local.py`（Windows Task Scheduler
+`HorseAI-DailyReport`，輸出寫 `logs/daily_report.log`，失敗會 traceback＋
+非零 exit，不會靜靜失敗）；GitHub cron 延遲時本地版為後備，兩邊可並行寫同一份報表。
 
 指令（手動重跑）：
 
@@ -48,9 +51,35 @@ python scripts/odds_snapshots.py
   `last_error`、`gap_minutes`；
 - 賽日窗內（首場 −4h 至尾場 +2h）另記 `max_gap_minutes`；跨日保留
   `last_day_max_gap_minutes` 供日報回看；
+- 每日計數 `day_ticks/day_ok/day_failed`（跨日轉存 `last_day_*`），日報顯示
+  昨日「成功率=OK/TOTAL」；
 - **標紅規則**：連續 3 次失敗，或賽日窗內斷檔 >2×15 分鐘；
 - task 完全未啟動時不會有紀錄，日報會標「無 `tick_health` 紀錄」，
   需以 Task Scheduler `LastTaskResult` 互補核對。
+
+日報另有固定一行電源 arm（來源同一 `tick_health.status_json.arm`）：
+
+- 賽日前一晚 22:00–23:59 任何一次 tick 偵測到「明日有 races」→ 讀取並保存
+  AC `standby-timeout-ac`／`hibernate-timeout-ac` 原值（`standby_ac_min`、
+  `hibernate_ac_min`），再將兩者設 0；`state='armed'`、`armed_for=<賽日>`、
+  `restore_at=尾場 +2h 或最遲 23:30`；
+- 到 `restore_at`（或跨日仍未還原）→ 還原原值（讀不到則用 30/180 分鐘）；
+  `state='restored'`、`restored_at`；
+- 還原失敗保持 `armed` 留待下個 tick 重試；arm／restore 失敗寫
+  `last_action='arm_failed'/'restore_failed'`＋`last_error`；
+- 日報顯示「今晚 armed=yes/no；今日有 races=…；明日有 races=…；state、armed_for、
+  restore_at」；**標紅**：arm／restore 失敗、今日有賽事但未 arm（前一晚 arm 未發生）、
+  或已過 22:00 而明日有賽事仍未 arm。05:00 時明日場次只屬「今晚 22:00–23:59 待 arm」。
+- `StartWhenAvailable` 只作後備：機器睡眠期間不執行，醒後補跑一次，不保證賽前時段。
+
+### 1.1 開跑前 6 分鐘特別捕捉（shadow，flag off）
+
+- `tick_gate.decide()` 每 tick 檢查「距開跑 ≤6 分鐘」的賽事，寫
+  `pipeline_status.id='close_capture'`：`shadow` 記錄全部候選（flag off 亦記）、
+  `captured` 只在 `exp_close_special_capture=true` 時寫入；
+- 每場每日最多一次，不受 `ODDS_REFRESH_MIN=20` 節流；live 時強制 `do_odds=True`；
+- flag 預設 **off**，先 shadow 觀察 1–2 個賽日有無 rate limit，才考慮開啟；
+  與 tick 頻率無關（10 分鐘 tick 仍暫緩，待 ±30 秒修正後 1–2 個乾淨賽日再議）。
 
 ## 2. 每週快照完整性週報（自動／手動）
 

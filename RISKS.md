@@ -142,4 +142,21 @@
   賽日窗內另存 `max_gap_minutes`），連續 3 次失敗或窗內斷檔 >2× 間隔 → 05:00 日報標紅；
   Task Scheduler Operational log 仍未開啟（`wevtutil sl ... /e:true` 非 admin 被拒，
   待管理員執行）。模型輸出／權重／flag 零改動。
+- 2026-11-30：tick 電源 arm／本地日報／6 分鐘 shadow（模型零改動）—（A）電源 arm：
+  賽日前一晚 22:00–23:59 偵測到「明日有 races」即保存 AC standby/hibernate 原值並設 0，
+  `restore_at=尾場 +2h 或最遲 23:30`，到期／跨日還原；失敗保持 `armed` 待下個 tick 重試，
+  日報「今晚 armed／明日有 races」標示，arm 失敗、今日有賽事未 arm、或過 22:00 明日有
+  賽事未 arm 會標紅。已知風險：Task 以 Limited 權限執行，`powercfg -change` 可能被拒
+  （state=arm_failed、日報標紅，不會靜默）；本輪無人手改任何電源設定。
+  （B）本地 05:00 日報：`scripts/daily_report_local.py`＋`.bat`，log 寫
+  `logs/daily_report.log`、失敗 traceback＋非零 exit；手動 smoke 成功（11 場、0/50、
+  四行頭部齊）。Task Scheduler `HorseAI-DailyReport` 登記被權限層攔下，待用戶執行
+  `Register-ScheduledTask` 指令（見 runbook／回覆），未登記前不保證 05:00 自動跑。
+  （C）`exp_close_special_capture` 預設 off（shadow）：tick_gate 每 tick 記
+  `pipeline_status.close_capture.shadow`，≤6 分鐘每場最多一次、不受 20 分鐘節流；
+  flag on 才強制捕捉並寫 `captured`，開前先觀察 1–2 個賽日 rate limit。
+  （D）push `8cfb546` 後 CI run `46335373852` success。Task Scheduler Operational log
+  仍待管理員開啟。powercfg Limited 手動測試（`standby-timeout-ac 0`→還原）被工具權限層
+  攔下（非 OS 拒絕），本輪未能以同用戶實測；待用戶手動執行，首次真正 arm 賽日前一晚
+  核對日報 `state`／`last_error`。
 - 相關文件：`reports/phase1_freeze_2026-11-28.md`、`FLAGS.md`、`reports/honest_vs_current_v586.md`。

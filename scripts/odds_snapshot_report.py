@@ -106,6 +106,14 @@ def _previous_day(generated):
     return (day - timedelta(days=1)).strftime('%Y-%m-%d')
 
 
+def _next_day(generated):
+    try:
+        day = datetime.strptime(str(generated)[:10], '%Y-%m-%d')
+    except ValueError:
+        return None
+    return (day + timedelta(days=1)).strftime('%Y-%m-%d')
+
+
 def load_postrace_status(supabase):
     try:
         resp = retry_supabase(
@@ -146,15 +154,23 @@ def tick_health_summary(status, generated, interval_min=TICK_INTERVAL_MIN):
                         '（Task 從未啟動或未寫入）→ 以 Task Scheduler '
                         '`LastTaskResult` 核對。')
         return info
+    ticks = ok = failed = None
     if status.get('day') == prev:
         gap = status.get('max_gap_minutes')
+        ticks, ok, failed = (status.get('day_ticks'), status.get('day_ok'),
+                             status.get('day_failed'))
         matched = True
     elif status.get('last_day') == prev:
         gap = status.get('last_day_max_gap_minutes')
+        ticks, ok, failed = (status.get('last_day_ticks'), status.get('last_day_ok'),
+                             status.get('last_day_failed'))
         matched = True
     else:
         gap = None
         matched = False
+    rate = (ok / ticks) if ticks else None
+    info['success_rate'] = rate
+    info['ticks'] = ticks
     info['yesterday'] = matched
     if not matched:
         info['line'] = (f'本地 tick 心跳：昨日（{prev}）無心跳紀錄'
@@ -178,6 +194,8 @@ def tick_health_summary(status, generated, interval_min=TICK_INTERVAL_MIN):
         f"duration={'n/a' if duration is None else f'{duration:.0f}'}s",
         f"consecutive_failures={consecutive}",
         f"gap={'n/a' if gap is None else f'{gap:.0f}'} 分鐘",
+        (f'成功率={rate * 100:.0f}%（{ok}/{ticks}）' if ticks
+         else '成功率=n/a（昨日無 tick 計數）'),
     ]
     if status.get('last_error'):
         pieces.append(f"last_error={status['last_error']}")
@@ -189,19 +207,26 @@ def tick_health_summary(status, generated, interval_min=TICK_INTERVAL_MIN):
     return info
 
 
-def _prev_day_has_races(supabase, generated):
-    prev = _previous_day(generated)
-    if not prev:
+def _day_has_races(supabase, date_str):
+    if not date_str:
         return None
     try:
         resp = retry_supabase(
             lambda: supabase.table('races').select('race_id')
-            .eq('race_date', prev).limit(1).execute())
+            .eq('race_date', date_str).limit(1).execute())
         count = getattr(resp, 'count', None)
         return count > 0 if count is not None else bool(resp.data)
     except Exception as e:
-        print(f'[SnapshotReport] WARN previous-day races unreadable: {e}')
+        print(f'[SnapshotReport] WARN races on {date_str} unreadable: {e}')
         return None
+
+
+def _prev_day_has_races(supabase, generated):
+    return _day_has_races(supabase, _previous_day(generated))
+
+
+def _next_day_has_races(supabase, generated):
+    return _day_has_races(supabase, _next_day(generated))
 
 
 def _last_run_label(last_run):
@@ -237,6 +262,67 @@ def postrace_summary(status, generated, had_races=None):
                     f'（attempted_date={attempted or "無紀錄"}，'
                     f'last_run={stamp}）→ 需人手補跑 '
                     f'`python scripts/snapshot_postrace_check.py --date {prev}`。')
+    return info
+
+
+def _yes_no(value):
+    return '未知' if value is None else ('yes' if value else 'no')
+
+
+def arm_summary(status, generated, today_has_races=None, tomorrow_has_races=None,
+                now=None):
+    """Night-before power arm: armed/restored facts plus the red conditions.
+
+    Red when an arm/restore action failed, when today has a card but the
+    machine is not armed for it (last night's arm never happened), or when
+    tomorrow has a card and it is already past 22:00 without an arm for it.
+    Before 22:00 the tomorrow case is a pending note, not a red: the arm is
+    only due inside the 22:00-23:59 window.
+    """
+    status = status or {}
+    arm = dict(status.get('arm') or {})
+    today = str(generated)[:10]
+    tomorrow = _next_day(generated)
+    state = arm.get('state')
+    armed_for = arm.get('armed_for')
+    last_action = arm.get('last_action')
+    now = now or datetime.now(HKT)
+    armed_now = state == 'armed'
+    armed_today = armed_now and armed_for == today
+    armed_tomorrow = armed_now and armed_for == tomorrow
+    reds = []
+    if last_action in ('arm_failed', 'restore_failed'):
+        reds.append(f'arm 動作失敗（{last_action}）')
+    if today_has_races and not armed_today:
+        reds.append(f'今日（{today}）有賽事但未 arm，機器可能睡眠'
+                    f'（state={state or "無紀錄"}，armed_for={armed_for or "—"}）')
+    if tomorrow_has_races and not armed_tomorrow and now.hour >= 22:
+        reds.append(f'明日（{tomorrow}）有賽事但已過 22:00 仍未 arm')
+
+    pieces = [
+        f"今晚 armed={'yes' if armed_now else 'no'}",
+        f"今日有 races={_yes_no(today_has_races)}",
+        f"明日（{tomorrow or '—'}）有 races={_yes_no(tomorrow_has_races)}",
+    ]
+    if state:
+        pieces.append(f"state={state}")
+        pieces.append(f"armed_for={armed_for or '—'}")
+        pieces.append(f"restore_at={_last_run_label(arm.get('restore_at'))}")
+        if arm.get('restored_at'):
+            pieces.append(f"restored_at={_last_run_label(arm.get('restored_at'))}")
+        if arm.get('last_error'):
+            pieces.append(f"last_error={arm['last_error']}")
+    else:
+        pieces.append('tick 未曾 arm（state 無紀錄）')
+    if tomorrow_has_races and not armed_tomorrow and now.hour < 22 and not reds:
+        pieces.append('今晚 22:00–23:59 待 arm（未到時段）')
+    info = {'state': state, 'armed_for': armed_for, 'alert': bool(reds),
+            'restore_at': arm.get('restore_at')}
+    if reds:
+        info['line'] = ('電源 arm：**標紅 — ' + '；'.join(reds)
+                        + '**（' + '，'.join(pieces) + '）。')
+    else:
+        info['line'] = '電源 arm：' + '，'.join(pieces) + '。'
     return info
 
 
@@ -355,7 +441,8 @@ def _offset_cell(offset):
     return f'{avg:.0f}/{mx:.0f}'
 
 
-def render_markdown(report, progress, store, generated, postrace=None, tick_health=None):
+def render_markdown(report, progress, store, generated, postrace=None,
+                    tick_health=None, arm=None):
     lines = [
         f'# 賽前賠率快照完整度報表（{generated}）',
         '',
@@ -364,6 +451,8 @@ def render_markdown(report, progress, store, generated, postrace=None, tick_heal
         lines.append(f'- {postrace}')
     if tick_health:
         lines.append(f'- {tick_health}')
+    if arm:
+        lines.append(f'- {arm}')
     lines += [
         f'- 資料來源：`{store}`（表未建立時為 `pipeline_status.odds_snapshots` fallback）',
         f'- 完整賽事：**{progress["complete_pre_race_races"]}/{progress["target"]}**'
@@ -596,10 +685,15 @@ def generate_report(supabase=None, date=None, out=None):
     report, progress, store = load_report_inputs(supabase)
     postrace = postrace_summary(load_postrace_status(supabase), generated,
                                 had_races=_prev_day_has_races(supabase, generated))
-    tick = tick_health_summary(load_tick_health(supabase), generated)
+    tick_status = load_tick_health(supabase)
+    tick = tick_health_summary(tick_status, generated)
+    arm = arm_summary(tick_status, generated,
+                      today_has_races=_day_has_races(supabase, generated),
+                      tomorrow_has_races=_next_day_has_races(supabase, generated))
     markdown = render_markdown(report, progress, store, generated,
                                postrace=postrace['line'],
-                               tick_health=tick['line'])
+                               tick_health=tick['line'],
+                               arm=arm['line'])
     out = out or os.path.join(
         ROOT, 'reports', f'odds_snapshot_completeness_{generated}.md')
     _write(out, markdown)
@@ -617,7 +711,11 @@ def generate_report(supabase=None, date=None, out=None):
                                ('date', 'ran', 'attempted_date', 'last_run')},
         'tick_health': {'date': tick['date'], 'record': tick['record'],
                         'alert': tick['alert'],
-                        'gap_minutes': tick.get('gap_minutes')},
+                        'gap_minutes': tick.get('gap_minutes'),
+                        'success_rate': tick.get('success_rate'),
+                        'ticks': tick.get('ticks')},
+        'arm': {'state': arm['state'], 'armed_for': arm['armed_for'],
+                'restore_at': arm['restore_at'], 'alert': arm['alert']},
     })
     return out, report, progress
 

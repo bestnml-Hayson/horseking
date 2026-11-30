@@ -85,6 +85,8 @@ def tick(dry_run: bool = False) -> int:
     now = tick_gate.clock_now()
     today = now.strftime('%Y-%m-%d')
     d = tick_gate.decide(now, today)
+    if d['close_captures'] and not dry_run:
+        tick_gate.record_close_capture(today, d['close_captures'], d['close_live'])
     print(f"[TICK] {now.strftime('%Y-%m-%d %H:%M')} HKT — odds={d['odds']} "
           f"archive={d['archive']} discover={d['discover']} integrity={d['integrity_work']} "
           f"({d['reason']})")
@@ -93,6 +95,7 @@ def tick(dry_run: bool = False) -> int:
     failures = 0
     window = tick_health.race_window(supabase, today)
     previous_health = tick_health.begin(supabase, now, window, dry_run=dry_run)
+    arm = previous_health.get('arm')
 
     try:
         if d['discover']:
@@ -154,6 +157,14 @@ def tick(dry_run: bool = False) -> int:
 
         failures += not run_phase('Phase 4: post-race snapshot completeness', _postrace)
 
+        # Night-before power arm / after-last-race restore (approved option b).
+        # Runs after the data phases so an arm failure never blocks collection.
+        arm = tick_health.manage_power_for_tick(
+            supabase, previous_health.get('arm'), now, dry_run=dry_run)
+        if arm and arm.get('state'):
+            print(f"  [TickHealth] power arm: state={arm.get('state')} "
+                  f"armed_for={arm.get('armed_for')} restore_at={arm.get('restore_at')}")
+
         return 1 if failures else 0
     except Exception as e:
         failures += 1
@@ -163,7 +174,7 @@ def tick(dry_run: bool = False) -> int:
         tick_health.finish(
             supabase, previous_health, now, tick_gate.clock_now(), failures,
             last_error=_phase_errors[-1] if _phase_errors else None,
-            window=window, dry_run=dry_run)
+            window=window, arm=arm, dry_run=dry_run)
 
 
 def main() -> int:

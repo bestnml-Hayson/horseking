@@ -1,0 +1,4 @@
+{
+  "_comment": "Snapshot experiment flags. All default off; none affect live P_model/P_final.",
+  "exp_close_special_capture": false
+}

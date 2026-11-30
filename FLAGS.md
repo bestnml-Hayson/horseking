@@ -57,9 +57,11 @@
 | `odds_snapshots` 收集 | 每個 tick 寫入，`source='pre-race'` | 表未建立時寫 `pipeline_status.odds_snapshots`，保留 120 日 | `80cc424`、`2bf3460` |
 | 完整場次門檻 | `complete_pre_race_races = X/50` | 四個 bucket（open/60m/15m/close）齊＋odds > 1＋available_at 可解析才計；進度寫 `pipeline_status.odds_snapshot_progress` | `2bf3460` |
 | bucket 邊界容許度 | ±30 秒（0.5 分鐘） | tick 實際會早幾秒觸發（11-29 實測 15.04 分鐘），分類邊界吸附 ≤30 秒誤差（15.04→15m，不再誤判 60m）；完整定義不變、partial 仍不計入 50 場；歷史列不回溯改寫；日後再改容忍度須另開 flag 及回測 | `c255cac` |
-| 本地 tick 健康心跳 | N=3，15 分鐘間隔 | `pipeline_status.tick_health`：`last_tick_started/finished`、`outcome`、`failures`、`duration`、`consecutive_failures`、`last_error`、`gap_minutes`（另存賽日窗內 `max_gap_minutes`）；連續 3 次失敗或賽日窗內斷檔 >2× 間隔 → 05:00 日報標紅；task 從未啟動寫不到，靠日報 stale-heartbeat＋Task Scheduler `LastTaskResult` 互補 | 本輪（待 push） |
-| 每日進度 log | tick＋每日 cleanup | `[Snapshot] complete_pre_race_races = X/50 ...`；格式見 `docs/MONITORING.md` | — |
-| 每日完整度報表 | 每日 05:00 HKT（daily cleanup） | `reports/odds_snapshot_completeness_<date>.md`；摘要寫 `pipeline_status.odds_snapshot_report` | — |
+| 本地 tick 健康心跳 | N=3，15 分鐘間隔 | `pipeline_status.tick_health`：`last_tick_started/finished`、`outcome`、`failures`、`duration`、`consecutive_failures`、`last_error`、`gap_minutes`（另存賽日窗內 `max_gap_minutes`、每日 `day_ticks/day_ok/day_failed`）；連續 3 次失敗或賽日窗內斷檔 >2× 間隔 → 05:00 日報標紅；task 從未啟動寫不到，靠日報 stale-heartbeat＋Task Scheduler `LastTaskResult` 互補 | `8cfb546` |
+| 電源 arm（賽日前一晚） | 22:00–23:59 arm；尾場 +2h／最遲 23:30 restore | `tick_health.status_json.arm`：arm 時保存 AC standby/hibernate 原值再設 0，`restore_at` 到期或跨日還原；失敗保持 armed 待重試；日報「今晚 armed／明日有 races」，失敗或今日有賽事未 arm 標紅 | 本輪（待 push） |
+| `exp_close_special_capture` | off（shadow） | 距開跑 ≤6 分鐘每場最多捕捉一次、不受 20 分鐘節流；flag off 時只寫 `pipeline_status.close_capture.shadow`，on 才強制 `do_odds` 並寫 `captured`；先 shadow 1–2 個賽日觀察 rate limit | 本輪（待 push） |
+| 每日進度 log | tick＋每日 cleanup＋本地 05:00 | `[Snapshot] complete_pre_race_races = X/50 ...`；格式見 `docs/MONITORING.md` | — |
+| 每日完整度報表 | 每日 05:00 HKT（daily cleanup＋本地 `HorseAI-DailyReport`） | `reports/odds_snapshot_completeness_<date>.md`；摘要寫 `pipeline_status.odds_snapshot_report`；本地版 log 寫 `logs/daily_report.log`，失敗 traceback＋非零 exit | — |
 | 每週完整度週報 | `odds_snapshot_report.py --weekly` | 缺 bucket 頻率、`bucket_offset_sec`、HV/ST 差異；長期缺 → 放寬定義（需記錄）或修 scraper | — |
 | 每月數據審計 | `monthly_data_audit.py` | fallback raw/gzip 體積、shadow sparse 次數、3 個月 escalation 時鐘 | — |
 | 賽後完整性檢查 | tick Phase 4（每個 tick 檢查，賽後 +60m 自動補跑） | `scripts/snapshot_postrace_check.py`；`reports/snapshot_postrace_<date>.md`；核對 recomputed vs stored X/50、缺因分類（未到時／未開價／scraper 失敗）；summary＋`last_run` heartbeat 寫 `pipeline_status.snapshot_postrace_check`；漏跑會於下個 tick 自動補（含跨日補前一晚）；翌日 05:00 日報標明昨日是否有執行 | P1 |

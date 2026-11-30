@@ -18,12 +18,16 @@ from email.utils import parsedate_to_datetime
 from typing import Dict, Optional
 from zoneinfo import ZoneInfo
 
+import snapshot_flags
+
 HKT = ZoneInfo('Asia/Hong_Kong')
 
 ODDS_SEED_HOURS = 26
 ODDS_LEAD_MIN = 180
 ODDS_REFRESH_MIN = 20
 DRIFT_MARKER_ID = 'odds_drift'
+CLOSE_MARKER_ID = 'close_capture'
+CLOSE_CAPTURE_MIN = 6
 POST_RACE_SETTLE_MIN = 25
 DISCOVERY_HORIZON_DAYS = 2
 DISCOVERY_RETRY_HOURS = 6
@@ -91,6 +95,21 @@ def race_start(race):
     return day.replace(hour=hour, minute=minute, tzinfo=HKT)
 
 
+def close_capture_candidates(races, now, captured=()):
+    """Races inside the final CLOSE_CAPTURE_MIN minutes, once per race."""
+    captured = set(captured or ())
+    deadline = now + timedelta(minutes=CLOSE_CAPTURE_MIN)
+    out = []
+    for race in races:
+        race_id = race.get('race_id')
+        start = race_start(race)
+        if not race_id or race_id in captured or start is None:
+            continue
+        if now < start <= deadline:
+            out.append(race_id)
+    return out
+
+
 def main():
     if not URL or not KEY:
         print('[GATE] no Supabase credentials — skipping tick')
@@ -107,6 +126,8 @@ def main():
         mark_attempt(STALE_MARKER_ID, today)
     if d['integrity_work']:
         mark_attempt(INTEGRITY_MARKER_ID, today)
+    if d['close_captures']:
+        record_close_capture(today, d['close_captures'], d['close_live'])
     print(f"[GATE] today={today} upcoming={d['upcoming']} stale={d['stale']} "
           f"odds={'yes' if d['odds'] else 'no'} archive={'yes' if d['archive'] else 'no'} "
           f"discover={'yes' if d['discover'] else 'no'} "
@@ -141,7 +162,7 @@ def decide(now, today: str) -> Dict:
         idle = reason_seed or 'nothing queued up to tomorrow'
         return {'odds': False, 'archive': False, 'discover': do_discover, 'stale_wait': False,
                 'integrity': integrity, 'integrity_work': do_integrity,
-                'upcoming': 0, 'stale': 0,
+                'upcoming': 0, 'stale': 0, 'close_captures': [], 'close_live': False,
                 'reason': f'{len(integrity)} runnerless meeting(s); {idle}'
                           if do_integrity else idle}
 
@@ -186,11 +207,28 @@ def decide(now, today: str) -> Dict:
                     do_odds = True
                     break
 
+    # Final-six-minutes capture: one attempt per race, outside the 20-minute
+    # throttle. With the flag off (shadow) it only records the candidates.
+    captured = ()
+    if close_capture_candidates(queued, now):
+        state = close_capture_state()
+        if state.get('date') == today:
+            captured = state.get('captured') or ()
+    close_captures = close_capture_candidates(queued, now, captured)
+    close_live = bool(close_captures) and snapshot_flags.enabled(
+        'exp_close_special_capture')
+    if close_live:
+        do_odds = True
+
     return {'odds': do_odds, 'archive': do_archive, 'discover': do_discover,
             'integrity': integrity, 'integrity_work': do_integrity,
             'stale_wait': stale_wait,
             'upcoming': len(upcoming), 'stale': len(stale),
+            'close_captures': close_captures, 'close_live': close_live,
             'reason': f'{len(upcoming)} upcoming, {len(stale)} stale'
+                      + (f'; {len(close_captures)} close '
+                         f'({"live" if close_live else "shadow"})'
+                         if close_captures else '')
                       + (f'; {len(integrity)} runnerless meeting(s)' if do_integrity else '')
                       + (f'; {reason_seed}' if reason_seed else '')}
 
@@ -280,11 +318,11 @@ def attempted_today(marker_id: str, today: str) -> bool:
     return bool(rows) and rows[0].get('status_json', {}).get('attempted_date') == today
 
 
-def mark_attempt(marker_id: str, today: str):
+def write_status(marker_id: str, status: dict):
     body = json.dumps({
         'id': marker_id,
         'last_run': datetime.now(HKT).isoformat(),
-        'status_json': {'attempted_date': today},
+        'status_json': status,
     }).encode()
     req = urllib.request.Request(
         f'{URL}/rest/v1/pipeline_status', data=body, method='POST',
@@ -296,6 +334,41 @@ def mark_attempt(marker_id: str, today: str):
         urllib.request.urlopen(req, timeout=30).read()
     except Exception as e:
         print(f'[GATE] could not record marker {marker_id}: {e}')
+
+
+def mark_attempt(marker_id: str, today: str):
+    write_status(marker_id, {'attempted_date': today})
+
+
+def close_capture_state() -> dict:
+    try:
+        rows = fetch(f'pipeline_status?select=status_json&id=eq.{CLOSE_MARKER_ID}')
+    except Exception as e:
+        print(f'[GATE] could not read close-capture state: {e}')
+        return {}
+    return dict(rows[0].get('status_json') or {}) if rows else {}
+
+
+def record_close_capture(today: str, candidates, live: bool):
+    """Shadow always records who would have been caught; live also spends the
+    once-per-race attempt so the 20-minute throttle can never re-trigger it."""
+    state = close_capture_state()
+    if state.get('date') != today:
+        state = {'date': today, 'captured': [], 'shadow': []}
+    shadow = list(state.get('shadow') or [])
+    for race_id in candidates:
+        if race_id not in shadow:
+            shadow.append(race_id)
+    state['shadow'] = shadow
+    if live:
+        captured = list(state.get('captured') or [])
+        for race_id in candidates:
+            if race_id not in captured:
+                captured.append(race_id)
+        state['captured'] = captured
+    state['shadow_mode'] = not live
+    state['last_attempt'] = datetime.now(HKT).isoformat()
+    write_status(CLOSE_MARKER_ID, state)
 
 
 def mark_discovery_attempt(today: str):
