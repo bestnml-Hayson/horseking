@@ -88,6 +88,16 @@
   排名：平均 Spearman rho 0.2145、Top3 重疊 37.2%；單靠 best_time Top1 7.3%／
   Top3 27.0%，模型 16.1%／48.2% → 速度只 display／shadow，不入權重。
   報表：`reports/speed_shadow_2026-11-28.md`、`reports/speed_shadow_2026-11-28.json`。
+- Phase 4 事故（2026-11-29 賽日，記錄於 2026-11-30 08:37）：本地 tick 斷檔
+  12:29→15:14、15:14→17:14，17:44 後再無成功 tick（共三段）。15:14 tick 抓 R6 中途中斷
+  （log 停在 `[Odds] R6: 14 horses`，之後無 `[OK]`、無例外訊息）；19:20 Phase 4 未自動執行，
+  heartbeat 停在 17:16（not_settled），`reports/snapshot_postrace_2026-11-29.md` 當時不存在。
+  2026-11-30 08:34 排程 tick 回傳 0x800710E0（operator refused；WakeToRun=False、
+  StartWhenAvailable=False）；08:37 手動補跑 `snapshot_postrace_check.py --date 2026-11-29`
+  產出報表，`attempted_date=2026-11-29`、outcome=done、last_run=2026-11-30T08:37:58+08:00。
+  該日 11 場：完整 0、partial 11；缺 15m 11（11/11 系統性漏）、close 10、60m 7；
+  Phase 4 分類 `scraper失敗` 28（未到時 0、未開價 0）。未改任何 flag／配置；
+  待另案處理 Task Scheduler 與 15m bucket 時序。
 
 ## 變更紀錄
 
